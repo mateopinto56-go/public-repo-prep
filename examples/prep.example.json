@@ -1,0 +1,18 @@
+{
+  "author_name": "Jane Doe",
+  "author_email": "jane@example.com",
+  "forbidden_terms": [
+    "internal-codename",
+    "acme-corp"
+  ],
+  "exclude": [
+    ".git",
+    "node_modules",
+    "__pycache__",
+    ".DS_Store",
+    ".env",
+    "*.log"
+  ],
+  "allowed_emails": [],
+  "commit_message": "Initial release"
+}

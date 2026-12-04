@@ -1,0 +1,69 @@
+import json, subprocess, sys, tempfile, unittest
+from pathlib import Path
+
+BIN = Path(__file__).resolve().parent.parent / "bin" / "public-prep"
+
+def run(*a):
+    return subprocess.run([sys.executable, str(BIN), *map(str, a)], capture_output=True, text=True)
+
+class Prep(unittest.TestCase):
+    def setUp(self):
+        self.d = Path(tempfile.mkdtemp())
+        self.cfg = self.d / "prep.json"
+        self.cfg.write_text(json.dumps({"author_name": "Jane Doe", "author_email": "jane@example.com",
+                                        "forbidden_terms": ["acme-corp"]}))
+        self.src = self.d / "src"; self.src.mkdir()
+        (self.src / "main.py").write_text("print('hello')\n")
+
+    def test_scan_clean(self):
+        self.assertEqual(run("scan", self.src, "--config", self.cfg).returncode, 0)
+
+    def test_scan_finds_issues(self):
+        (self.src / "bad.txt").write_text("path /home/someone/x\nmail bob@corp.test\nfrom ACME-Corp\nkey AKI" + "AABCDEFGHIJKLMNOP\n")
+        r = run("scan", self.src, "--config", self.cfg)
+        self.assertEqual(r.returncode, 1)
+        for needle in ("personal absolute path", "e-mail address", "forbidden term", "secret-looking"):
+            self.assertIn(needle, r.stdout)
+
+    def test_author_email_is_allowed(self):
+        (self.src / "a.md").write_text("contact jane@example.com\n")
+        self.assertEqual(run("scan", self.src, "--config", self.cfg).returncode, 0)
+
+    def test_export_creates_single_clean_commit(self):
+        dest = self.d / "out"
+        r = run("export", self.src, dest, "--config", self.cfg)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        log = subprocess.run(["git", "-C", str(dest), "log", "--format=%an|%ae|%cn|%ce|%B"], capture_output=True, text=True).stdout
+        self.assertEqual(log.count("Jane Doe|jane@example.com|Jane Doe|jane@example.com"), 1)
+        self.assertEqual(run("audit-history", dest, "--config", self.cfg).returncode, 0)
+
+    def test_export_rejects_dirty_source(self):
+        (self.src / "x.md").write_text("see /Us" + "ers/someone/file\n")
+        self.assertNotEqual(run("export", self.src, self.d / "out2", "--config", self.cfg).returncode, 0)
+
+    def test_symlink_rejected(self):
+        (self.src / "link").symlink_to("/etc/hosts")
+        r = run("scan", self.src, "--config", self.cfg)
+        self.assertEqual(r.returncode, 1); self.assertIn("symlink", r.stdout)
+
+    def test_binary_warns_but_does_not_fail(self):
+        (self.src / "blob.bin").write_bytes(bytes(range(256)))
+        r = run("scan", self.src, "--config", self.cfg)
+        self.assertEqual(r.returncode, 0); self.assertIn("not analyzed", r.stderr)
+
+    def test_refused_export_creates_nothing(self):
+        (self.src / "x.md").write_text("see /home/someone/file\n")
+        dest = self.d / "out3"
+        self.assertNotEqual(run("export", self.src, dest, "--config", self.cfg).returncode, 0)
+        self.assertFalse(dest.exists())
+
+    def test_audit_detects_foreign_author_and_trailer(self):
+        r = self.d / "repo"; r.mkdir()
+        g = lambda *a: subprocess.run(["git", "-C", str(r), *a], check=True, capture_output=True)
+        g("init", "-q"); (r / "f").write_text("x"); g("add", "f")
+        g("-c", "user.name=Other", "-c", "user.email=o@example.org", "commit", "-qm", "msg\n\nCo-" + "authored-by: X <x@example.org>")
+        out = run("audit-history", r, "--config", self.cfg)
+        self.assertEqual(out.returncode, 1); self.assertIn("trailer", out.stdout)
+
+if __name__ == "__main__":
+    unittest.main()
