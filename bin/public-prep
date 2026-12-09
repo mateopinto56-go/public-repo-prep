@@ -30,6 +30,7 @@ def load(cfg):
     c = dict(DEFAULTS)
     if cfg:
         c.update(json.loads(Path(cfg).read_text()))
+    c["exclude"] = [".git", *[e for e in c["exclude"] if e != ".git"]]  # a custom list must never export the old history
     return c
 
 def excluded(rel, patterns):
