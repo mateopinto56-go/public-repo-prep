@@ -66,8 +66,14 @@ def scan(root, c, warn=None):
 def git(d, *args, env=None):
     return subprocess.run(["git", "-C", str(d), *args], capture_output=True, text=True, check=True, env=env).stdout
 
+def require_dir(path):
+    if not Path(path).is_dir():
+        print(f"public-prep: not a directory: {path}", file=sys.stderr)
+        sys.exit(2)
+
 def export(src, dest, c):
     src, dest = Path(src), Path(dest)
+    require_dir(src)
     if dest.exists() and any(dest.iterdir()):
         sys.exit("DEST must be empty or not exist")
     warn = []
@@ -111,6 +117,7 @@ def main():
     a = ap.parse_args()
     c = load(a.config)
     if a.cmd == "scan":
+        require_dir(a.paths[0])
         warn = []
         hits = scan(a.paths[0], c, warn)
         for f in warn: print(f"warning: not analyzed (binary or unreadable): {f}", file=sys.stderr)

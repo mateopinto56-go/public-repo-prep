@@ -18,6 +18,23 @@ class Prep(unittest.TestCase):
     def test_scan_clean(self):
         self.assertEqual(run("scan", self.src, "--config", self.cfg).returncode, 0)
 
+    def test_scan_rejects_missing_and_file_paths(self):
+        for target in (self.d / "does-not-exist", self.src / "main.py"):
+            r = run("scan", target, "--config", self.cfg)
+            self.assertEqual(r.returncode, 2)
+            self.assertIn("not a directory", r.stderr)
+            self.assertNotIn("clean", r.stdout)
+            self.assertNotIn("Traceback", r.stderr)
+
+    def test_export_rejects_missing_source(self):
+        dest = self.d / "out_missing"
+        r = run("export", self.d / "does-not-exist", dest, "--config", self.cfg)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("not a directory", r.stderr)
+        self.assertNotIn("clean", r.stdout)
+        self.assertNotIn("Traceback", r.stderr)
+        self.assertFalse(dest.exists())
+
     def test_scan_finds_issues(self):
         (self.src / "bad.txt").write_text("path /home/someone/x\nmail bob@corp.test\nfrom ACME-Corp\nkey AKI" + "AABCDEFGHIJKLMNOP\n")
         r = run("scan", self.src, "--config", self.cfg)
