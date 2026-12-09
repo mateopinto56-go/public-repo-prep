@@ -57,6 +57,15 @@ class Prep(unittest.TestCase):
         self.assertNotEqual(run("export", self.src, dest, "--config", self.cfg).returncode, 0)
         self.assertFalse(dest.exists())
 
+    def test_export_to_existing_empty_dest(self):
+        # Test that export works when dest exists but is empty
+        dest = self.d / "existing_dest"
+        dest.mkdir()  # Create empty destination
+        r = run("export", self.src, dest, "--config", self.cfg)
+        # After fix, should succeed; currently crashes with FileExistsError
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue(dest.exists())
+
     def test_audit_detects_foreign_author_and_trailer(self):
         r = self.d / "repo"; r.mkdir()
         g = lambda *a: subprocess.run(["git", "-C", str(r), *a], check=True, capture_output=True)

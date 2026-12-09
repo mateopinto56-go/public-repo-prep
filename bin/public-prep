@@ -76,7 +76,7 @@ def export(src, dest, c):
     if hits:
         for h in hits: print("%s:%d: %s" % h)
         sys.exit(f"{len(hits)} problem(s) found; fix them in the source and export again")
-    shutil.copytree(src, dest, symlinks=True, ignore=lambda d, names: [n for n in names if any(fnmatch.fnmatch(n, p) for p in c["exclude"])])
+    shutil.copytree(src, dest, symlinks=True, dirs_exist_ok=True, ignore=lambda d, names: [n for n in names if any(fnmatch.fnmatch(n, p) for p in c["exclude"])])
     ident = {"GIT_AUTHOR_NAME": c["author_name"], "GIT_AUTHOR_EMAIL": c["author_email"],
              "GIT_COMMITTER_NAME": c["author_name"], "GIT_COMMITTER_EMAIL": c["author_email"]}
     env = {**os.environ, **ident}
