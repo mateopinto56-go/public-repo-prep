@@ -57,6 +57,15 @@ class Prep(unittest.TestCase):
         self.assertNotEqual(run("export", self.src, dest, "--config", self.cfg).returncode, 0)
         self.assertFalse(dest.exists())
 
+    def test_export_never_copies_git_dir_with_custom_exclude(self):
+        self.cfg.write_text(json.dumps({"author_name": "Jane Doe", "author_email": "jane@example.com",
+                                        "exclude": ["*.log"]}))
+        (self.src / ".git").mkdir(); (self.src / ".git" / "old-history-marker").write_text("x")
+        dest = self.d / "out4"
+        run("export", self.src, dest, "--config", self.cfg)
+        self.assertTrue((dest / "main.py").exists())
+        self.assertFalse((dest / ".git" / "old-history-marker").exists())
+
     def test_audit_detects_foreign_author_and_trailer(self):
         r = self.d / "repo"; r.mkdir()
         g = lambda *a: subprocess.run(["git", "-C", str(r), *a], check=True, capture_output=True)
