@@ -38,7 +38,7 @@ def excluded(rel, patterns):
 
 def scan(root, c, warn=None):
     root = Path(root)
-    terms = [re.compile(re.escape(t), re.I) for t in c["forbidden_terms"]]
+    terms = [(t, re.compile(re.escape(t), re.I)) for t in c["forbidden_terms"]]
     allowed = {e.lower() for e in c["allowed_emails"] + [c["author_email"]]}
     hits = []
     for p in sorted(root.rglob("*")):
@@ -55,8 +55,8 @@ def scan(root, c, warn=None):
             if warn is not None: warn.append(str(rel))
             continue
         for n, line in enumerate(text.splitlines(), 1):
-            for t in terms:
-                if t.search(line): hits.append((str(rel), n, f"forbidden term '{t.pattern}'"))
+            for term, rx in terms:
+                if rx.search(line): hits.append((str(rel), n, f"forbidden term '{term}'"))
             if PATH_RE.search(line): hits.append((str(rel), n, "personal absolute path"))
             for e in EMAIL_RE.findall(line):
                 if e.lower() not in allowed: hits.append((str(rel), n, "e-mail address not on the allow list"))
