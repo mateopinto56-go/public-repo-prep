@@ -65,5 +65,13 @@ class Prep(unittest.TestCase):
         out = run("audit-history", r, "--config", self.cfg)
         self.assertEqual(out.returncode, 1); self.assertIn("trailer", out.stdout)
 
+    def test_audit_subject_email_is_not_a_trailer(self):
+        r = self.d / "repo"; r.mkdir()
+        g = lambda *a: subprocess.run(["git", "-C", str(r), *a], check=True, capture_output=True)
+        g("init", "-q"); (r / "f").write_text("x"); g("add", "f")
+        g("-c", "user.name=Jane Doe", "-c", "user.email=jane@example.com", "commit", "-qm", "fix: use admin@example.com as the key")
+        out = run("audit-history", r, "--config", self.cfg)
+        self.assertEqual(out.returncode, 0); self.assertIn("clean", out.stdout)
+
 if __name__ == "__main__":
     unittest.main()
