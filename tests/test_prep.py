@@ -25,6 +25,13 @@ class Prep(unittest.TestCase):
         for needle in ("personal absolute path", "e-mail address", "forbidden term", "secret-looking"):
             self.assertIn(needle, r.stdout)
 
+    def test_forbidden_term_message_preserves_original_term(self):
+        (self.src / "note.txt").write_text("made for Acme-Corp\n")
+        r = run("scan", self.src, "--config", self.cfg)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("forbidden term 'acme-corp'", r.stdout)
+        self.assertNotIn("\\", r.stdout)
+
     def test_author_email_is_allowed(self):
         (self.src / "a.md").write_text("contact jane@example.com\n")
         self.assertEqual(run("scan", self.src, "--config", self.cfg).returncode, 0)
