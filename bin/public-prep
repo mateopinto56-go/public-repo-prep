@@ -98,7 +98,8 @@ def audit_history(d, c):
         h, an, ae, cn, ce, body = line.strip("\n").split("\x1f", 5)
         if (an, ae, cn, ce) != (c["author_name"], c["author_email"], c["author_name"], c["author_email"]):
             bad.append((h[:8], "author/committer differs from configured identity"))
-        if re.search(r"^[A-Za-z-]+: .+@.+$", body, re.M) or "co-" + "authored-by" in body.lower():
+        rest = "\n".join(body.splitlines()[1:])  # message body, excluding the subject line
+        if re.search(r"^[A-Za-z-]+: .+@.+$", rest, re.M) or "co-" + "authored-by" in rest.lower():
             bad.append((h[:8], "trailer or co-author line in message"))
         if any(t in body.lower() for t in terms):
             bad.append((h[:8], "forbidden term in message"))
