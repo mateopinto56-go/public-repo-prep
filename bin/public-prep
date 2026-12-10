@@ -93,7 +93,7 @@ def export(src, dest, c):
 def audit_history(d, c):
     terms = [t.lower() for t in c["forbidden_terms"]]
     bad = []
-    for line in git(d, "log", "--format=%H%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%B%x1e").split("\x1e"):
+    for line in git(d, "log", "-z", "--format=%H%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%B%x1e").split("\x00"):
         if not line.strip(): continue
         h, an, ae, cn, ce, body = line.strip("\n").split("\x1f", 5)
         if (an, ae, cn, ce) != (c["author_name"], c["author_email"], c["author_name"], c["author_email"]):
