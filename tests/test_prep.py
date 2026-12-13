@@ -74,7 +74,6 @@ class Prep(unittest.TestCase):
         out = run("audit-history", r, "--config", self.cfg)
         self.assertEqual(out.returncode, 1); self.assertIn("trailer", out.stdout)
 
-<<<<<<< HEAD
     def test_audit_history_record_separator_in_message(self):
         r = self.d / "repo2"; r.mkdir()
         g = lambda *a: subprocess.run(["git", "-C", str(r), *a], check=True, capture_output=True)
@@ -83,7 +82,7 @@ class Prep(unittest.TestCase):
           "commit", "-qm", "msg" + chr(0x1e) + "with sep")
         out = run("audit-history", r, "--config", self.cfg)
         self.assertEqual(out.returncode, 0); self.assertIn("history clean", out.stdout)
-=======
+
     def test_audit_subject_email_is_not_a_trailer(self):
         r = self.d / "repo"; r.mkdir()
         g = lambda *a: subprocess.run(["git", "-C", str(r), *a], check=True, capture_output=True)
@@ -91,7 +90,6 @@ class Prep(unittest.TestCase):
         g("-c", "user.name=Jane Doe", "-c", "user.email=jane@example.com", "commit", "-qm", "fix: use admin@example.com as the key")
         out = run("audit-history", r, "--config", self.cfg)
         self.assertEqual(out.returncode, 0); self.assertIn("clean", out.stdout)
->>>>>>> origin/main
 
 if __name__ == "__main__":
     unittest.main()
