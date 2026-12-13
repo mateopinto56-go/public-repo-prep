@@ -41,6 +41,20 @@ class Prep(unittest.TestCase):
             self.assertEqual(r.returncode, 2, args); self.assertIn(args[0], r.stderr)
             self.assertNotIn("Traceback", r.stderr); self.assertNotIn("clean", r.stdout)
 
+    def test_broken_config_is_clean_error(self):
+        cases = {"missing": None, "invalid": "{bad", "list": "[1, 2]", "string": json.dumps({"forbidden_terms": "acme"})}
+        for name, text in cases.items():
+            cfg = self.d / f"{name}.json"
+            if text is not None: cfg.write_text(text)
+            r = run("scan", self.src, "--config", cfg)
+            self.assertEqual(r.returncode, 2, name); self.assertNotIn("Traceback", r.stderr)
+            self.assertNotIn("clean", r.stdout)
+        self.assertIn("forbidden_terms", r.stderr)
+
+    def test_example_config_loads(self):
+        example = Path(__file__).resolve().parent.parent / "examples" / "prep.example.json"
+        self.assertEqual(run("scan", self.src, "--config", example).returncode, 0)
+
     def test_scan_finds_issues(self):
         (self.src / "bad.txt").write_text("path /home/someone/x\nmail bob@corp.test\nfrom ACME-Corp\nkey AKI" + "AABCDEFGHIJKLMNOP\n")
         r = run("scan", self.src, "--config", self.cfg)

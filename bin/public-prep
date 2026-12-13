@@ -29,7 +29,24 @@ SECRET_RE = re.compile(r"(AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}|sk-[A-Za-z0-9]{32
 def load(cfg):
     c = dict(DEFAULTS)
     if cfg:
-        c.update(json.loads(Path(cfg).read_text()))
+        def bad(msg):
+            print(f"public-prep: config {cfg}: {msg}", file=sys.stderr)
+            sys.exit(2)
+        try:
+            data = json.loads(Path(cfg).read_text())
+        except OSError as e:
+            bad(f"cannot read it ({e.strerror})")
+        except ValueError as e:
+            bad(f"invalid JSON ({e})")
+        if not isinstance(data, dict):
+            bad("must be a JSON object")
+        for k, default in DEFAULTS.items():  # each known key must have the type of its default
+            v = data.get(k, default)
+            if isinstance(default, list) and not (isinstance(v, list) and all(isinstance(x, str) for x in v)):
+                bad(f"'{k}' must be a list of strings")
+            if isinstance(default, str) and not isinstance(v, str):
+                bad(f"'{k}' must be a string")
+        c.update(data)
     c["exclude"] = [".git", *[e for e in c["exclude"] if e != ".git"]]  # a custom list must never export the old history
     return c
 
