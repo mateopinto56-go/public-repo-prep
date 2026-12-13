@@ -57,6 +57,15 @@ class Prep(unittest.TestCase):
         self.assertNotEqual(run("export", self.src, dest, "--config", self.cfg).returncode, 0)
         self.assertFalse(dest.exists())
 
+    def test_export_never_copies_git_dir_with_custom_exclude(self):
+        self.cfg.write_text(json.dumps({"author_name": "Jane Doe", "author_email": "jane@example.com",
+                                        "exclude": ["*.log"]}))
+        (self.src / ".git").mkdir(); (self.src / ".git" / "old-history-marker").write_text("x")
+        dest = self.d / "out4"
+        run("export", self.src, dest, "--config", self.cfg)
+        self.assertTrue((dest / "main.py").exists())
+        self.assertFalse((dest / ".git" / "old-history-marker").exists())
+
     def test_audit_detects_foreign_author_and_trailer(self):
         r = self.d / "repo"; r.mkdir()
         g = lambda *a: subprocess.run(["git", "-C", str(r), *a], check=True, capture_output=True)
@@ -65,6 +74,7 @@ class Prep(unittest.TestCase):
         out = run("audit-history", r, "--config", self.cfg)
         self.assertEqual(out.returncode, 1); self.assertIn("trailer", out.stdout)
 
+<<<<<<< HEAD
     def test_audit_history_record_separator_in_message(self):
         r = self.d / "repo2"; r.mkdir()
         g = lambda *a: subprocess.run(["git", "-C", str(r), *a], check=True, capture_output=True)
@@ -73,6 +83,15 @@ class Prep(unittest.TestCase):
           "commit", "-qm", "msg" + chr(0x1e) + "with sep")
         out = run("audit-history", r, "--config", self.cfg)
         self.assertEqual(out.returncode, 0); self.assertIn("history clean", out.stdout)
+=======
+    def test_audit_subject_email_is_not_a_trailer(self):
+        r = self.d / "repo"; r.mkdir()
+        g = lambda *a: subprocess.run(["git", "-C", str(r), *a], check=True, capture_output=True)
+        g("init", "-q"); (r / "f").write_text("x"); g("add", "f")
+        g("-c", "user.name=Jane Doe", "-c", "user.email=jane@example.com", "commit", "-qm", "fix: use admin@example.com as the key")
+        out = run("audit-history", r, "--config", self.cfg)
+        self.assertEqual(out.returncode, 0); self.assertIn("clean", out.stdout)
+>>>>>>> origin/main
 
 if __name__ == "__main__":
     unittest.main()
