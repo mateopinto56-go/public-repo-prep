@@ -35,6 +35,12 @@ class Prep(unittest.TestCase):
         self.assertNotIn("Traceback", r.stderr)
         self.assertFalse(dest.exists())
 
+    def test_wrong_number_of_paths_is_usage_error(self):
+        for args in (("export", self.src), ("scan", self.src, self.d / "does-not-exist"), ("audit-history", self.src, self.src)):
+            r = run(*args, "--config", self.cfg)
+            self.assertEqual(r.returncode, 2, args); self.assertIn(args[0], r.stderr)
+            self.assertNotIn("Traceback", r.stderr); self.assertNotIn("clean", r.stdout)
+
     def test_scan_finds_issues(self):
         (self.src / "bad.txt").write_text("path /home/someone/x\nmail bob@corp.test\nfrom ACME-Corp\nkey AKI" + "AABCDEFGHIJKLMNOP\n")
         r = run("scan", self.src, "--config", self.cfg)

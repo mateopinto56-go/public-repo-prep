@@ -117,6 +117,9 @@ def main():
     ap.add_argument("paths", nargs="+")
     ap.add_argument("--config")
     a = ap.parse_args()
+    expected = {"scan": ["DIR"], "export": ["SRC", "DEST"], "audit-history": ["DIR"]}[a.cmd]
+    if len(a.paths) != len(expected):
+        ap.error(f"{a.cmd} expects {len(expected)} path(s): {a.cmd} {' '.join(expected)}")
     c = load(a.config)
     if a.cmd == "scan":
         require_dir(a.paths[0])
