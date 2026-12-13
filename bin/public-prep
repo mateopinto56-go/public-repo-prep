@@ -96,7 +96,18 @@ def export(src, dest, c):
             sys.exit("gitleaks found something in the new history")
     print("exported", dest, git(dest, "rev-parse", "HEAD").strip())
 
+def require_history(d):
+    def ok(*args):
+        return subprocess.run(["git", "-C", str(d), *args], capture_output=True).returncode == 0
+    if not ok("rev-parse", "--git-dir"):
+        print(f"public-prep: not a git repository: {d}", file=sys.stderr)
+        sys.exit(2)
+    if not ok("rev-parse", "--verify", "-q", "HEAD"):
+        print(f"public-prep: repository has no commits yet: {d}", file=sys.stderr)
+        sys.exit(2)
+
 def audit_history(d, c):
+    require_history(d)
     terms = [t.lower() for t in c["forbidden_terms"]]
     bad = []
     for line in git(d, "log", "-z", "--format=%H%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%B").split("\x00"):

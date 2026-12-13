@@ -113,6 +113,17 @@ class Prep(unittest.TestCase):
         out = run("audit-history", r, "--config", self.cfg)
         self.assertEqual(out.returncode, 1); self.assertIn("trailer", out.stdout)
 
+    def test_audit_rejects_non_repository_and_empty_repository(self):
+        for target in (self.src, self.d / "does-not-exist"):
+            out = run("audit-history", target, "--config", self.cfg)
+            self.assertEqual(out.returncode, 2, target); self.assertIn("not a git repository", out.stderr)
+            self.assertNotIn("Traceback", out.stderr)
+        empty = self.d / "empty"; empty.mkdir()
+        subprocess.run(["git", "-C", str(empty), "init", "-q"], check=True)
+        out = run("audit-history", empty, "--config", self.cfg)
+        self.assertEqual(out.returncode, 2); self.assertIn("no commits", out.stderr)
+        self.assertNotIn("Traceback", out.stderr)
+
     def test_audit_history_record_separator_in_message(self):
         r = self.d / "repo2"; r.mkdir()
         g = lambda *a: subprocess.run(["git", "-C", str(r), *a], check=True, capture_output=True)
