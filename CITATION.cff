@@ -2,9 +2,6 @@ cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
 type: software
 title: "public-repo-prep"
-abstract: >-
-  Prepare a private working tree for publication: scan for things that should
-  not go public, then export a copy with a fresh one-commit history.
 authors:
   - family-names: "Pinto"
     given-names: "Mateo"
