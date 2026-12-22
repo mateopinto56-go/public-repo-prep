@@ -11,7 +11,7 @@
       still apply; if the new commit then does not pass audit-history, export fails and leaves the copy there.
   public-prep audit-history DIR [--config prep.json]
       Check every commit on branches and tags, also the remote branches that were fetched: author and committer equal the configured identity, no coauthor or other trailers,
-      no forbidden terms in messages.
+      no forbidden terms in messages. Annotated tags: the same identity and no forbidden terms.
 Config (JSON): see examples/prep.example.json. Nothing is ever pushed.
 """
 import argparse, fnmatch, json, os, re, shutil, subprocess, sys
@@ -207,6 +207,12 @@ def audit_history(d, c):
             bad.append((h[:8], "trailer or co-author line in message"))
         if any(t in body.lower() for t in terms):
             bad.append((h[:8], "forbidden term in message"))
+    for line in git(d, "for-each-ref", "refs/tags", "--format=%(objecttype)%1f%(refname:short)%1f%(taggername)%1f%(taggeremail)%1f%(contents)%00").split("\x00"):
+        kind, *rest = line.lstrip("\n").split("\x1f", 4)
+        if kind != "tag": continue  # a tag without a message of its own points straight at a commit
+        tag, tn, te, body = rest
+        if (tn.strip(crud), te.strip(crud)) != (name, email): bad.append((tag, "tagger differs from configured identity"))
+        if any(t in body.lower() for t in terms): bad.append((tag, "forbidden term in tag message"))
     return bad
 
 def main():

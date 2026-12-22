@@ -438,6 +438,15 @@ class Prep(unittest.TestCase):
         r = run("audit-history", repo, "--config", self.cfg)
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("author/committer differs", r.stdout)
 
+    def test_audit_history_reads_annotated_tags(self):
+        repo, g = self.make_history()
+        g("Jane Doe", "tag", "light"); g("Jane Doe", "tag", "-a", "good", "-m", "release")
+        r = run("audit-history", repo, "--config", self.cfg)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        g("Someone Else", "tag", "-a", "v1", "-m", "release"); g("Jane Doe", "tag", "-a", "v2", "-m", "for acme-corp")
+        r = run("audit-history", repo, "--config", self.cfg)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("v1 tagger differs", r.stdout); self.assertIn("v2 forbidden term", r.stdout)
+
 
 class RetinaAssets(unittest.TestCase):
     def test_retina_file_names_are_not_e_mail_addresses(self):
