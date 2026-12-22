@@ -83,10 +83,16 @@ def nfc(s):
 INVISIBLE = re.compile("[\u00ad\u200b-\u200d\u2060\ufeff]")
 
 def fold(s):
-    """A text as the forbidden terms are compared: no capital letters, ligatures, invisible characters or odd spaces."""
+    """A text as the forbidden terms are compared: no capital letters, ligatures, invisible characters, odd spaces or Turkish i."""
     if not s.isascii():
-        s = unicodedata.normalize("NFKC", INVISIBLE.sub("", unicodedata.normalize("NFKC", s).casefold()))
+        s = INVISIBLE.sub("", unicodedata.normalize("NFKC", s).casefold()).replace("i\u0307", "i").replace("\u0131", "i")
+        s = unicodedata.normalize("NFKC", s)
     return re.sub(r"\s+", " ", s.lower())
+
+def finder(term):
+    """A test for a text and its fold(). It also looks for the term as it is: folding joins an accent to the letter before it, and that can hide the term."""
+    folded, plain, low = fold(term), re.compile(re.escape(term), re.I), term.lower()
+    return lambda text, text_folded: folded in text_folded or bool(plain.search(text)) or low in text.lower()
 
 def readings(line):
     """A line as it is and, when it has them, with its JSON, HTML or URL escapes undone."""
@@ -120,7 +126,7 @@ def read_texts(p):
 
 def scan(root, c, warn=None):
     root = Path(root)
-    terms = [(t, fold(t)) for t in c["forbidden_terms"]]
+    terms = [(t, finder(t)) for t in c["forbidden_terms"]]
     allowed = {nfc(e).lower() for e in c["allowed_emails"] + [c["author_email"]]}
     own = "(" + "|".join(map(re.escape, allowed)) + r")(?![A-Za-z0-9])"  # in a file name the extension reads as part of the address
     hits, closed, used = [], set(), set()
@@ -138,8 +144,8 @@ def scan(root, c, warn=None):
                 warn.append(f"not left out, because its capital letters differ from exclude pattern '{pat}': {rel}")
         if p.is_symlink():
             hits.append((str(rel), 0, "symlink (not allowed: it could point outside the project)")); continue
-        for term, folded in terms:
-            if folded in fold(p.name): hits.append((str(rel), 0, f"forbidden term '{term}' in file name"))
+        for term, found in terms:
+            if found(p.name, fold(p.name)): hits.append((str(rel), 0, f"forbidden term '{term}' in file name"))
         if SECRET_RE.search(p.name): hits.append((str(rel), 0, "secret-looking string in file name"))
         if warn is not None and not ASSET_RE.search(p.name) and any(not re.match(own, nfc(e).lower()) for e in EMAIL_RE.findall(p.name)):
             warn.append(f"e-mail address in file name: {rel}")  # only a warning: a name can have the same shape
@@ -158,8 +164,8 @@ def scan(root, c, warn=None):
         for n, line in (x for text in texts for x in enumerate(text.splitlines(), 1)):
             said = readings(line)
             folded_said = [fold(s) for s in said] if terms else []
-            for term, folded in terms:
-                if any(folded in s for s in folded_said): hits.append((str(rel), n, f"forbidden term '{term}'"))
+            for term, found in terms:
+                if any(map(found, said, folded_said)): hits.append((str(rel), n, f"forbidden term '{term}'"))
             if any(map(PATH_RE.search, said)): hits.append((str(rel), n, "personal absolute path"))
             for e in dict.fromkeys(e for s in said for e in EMAIL_RE.findall(s)):
                 if nfc(e).lower() not in allowed and not RETINA_RE.search(e): hits.append((str(rel), n, "e-mail address not on the allow list"))
@@ -255,7 +261,7 @@ def require_history(d):
 
 def audit_history(d, c):
     require_history(d)
-    terms = [fold(t) for t in c["forbidden_terms"]]
+    terms = [finder(t) for t in c["forbidden_terms"]]
     crud = "".join(map(chr, range(33))) + ".,:;<>\"\\'"  # Git drops these from the ends of a name (the dot, only in old versions)
     name, email = c["author_name"].strip(crud), c["author_email"].strip(crud)
     bad = []
@@ -268,14 +274,14 @@ def audit_history(d, c):
         if trailers.strip() or re.search(r"^[A-Za-z-]+: .+@.+$", rest, re.M) or "co-" + "authored-by" in rest.lower() \
                 or re.match(r"\s*(co-" + r"authored|signed-off)-by\s*:", body, re.I):  # Git does not read a trailer in the subject
             bad.append((h[:8], "trailer or co-author line in message"))
-        if any(t in fold(body) for t in terms):
+        if any(found(body, fold(body)) for found in terms):
             bad.append((h[:8], "forbidden term in message"))
     for line in git(d, "--no-replace-objects", "for-each-ref", "refs/tags", "--format=%(objecttype)%1f%(refname:short)%1f%(taggername)%1f%(taggeremail)%1f%(contents)%00").split("\x00"):
         kind, *rest = line.lstrip("\n").split("\x1f", 4)
         if kind != "tag": continue  # a tag without a message of its own points straight at a commit
         tag, tn, te, body = rest
         if (tn.strip(crud), te.strip(crud)) != (name, email): bad.append((tag, "tagger differs from configured identity"))
-        if any(t in fold(body) for t in terms): bad.append((tag, "forbidden term in tag message"))
+        if any(found(body, fold(body)) for found in terms): bad.append((tag, "forbidden term in tag message"))
     return bad
 
 def main():
