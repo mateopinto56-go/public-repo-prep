@@ -113,6 +113,15 @@ class Prep(unittest.TestCase):
                 r = run("scan", self.src, "--config", self.cfg)
                 self.assertIn("not analyzed (binary): notes.txt", r.stderr)
 
+    def test_a_false_utf_16_mark_does_not_hide_a_secret(self):
+        text = b"key = AKI" + b"AABCDEFGHIJKLMNOP\n"
+        for mark in (b"\xff\xfe", b"\xfe\xff"):
+            for data in (mark + text, mark + text + b"\n"):  # odd and even length
+                with self.subTest(data[:2] + data[-2:]):
+                    (self.src / "notes.txt").write_bytes(data)
+                    r = run("scan", self.src, "--config", self.cfg)
+                    self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("notes.txt:1: secret-looking", r.stdout)
+
     def test_a_stray_null_byte_does_not_hide_a_secret(self):
         (self.src / "notes.txt").write_text("key = AKI" + "AABCDEFGHIJKLMNOP\n\0")
         r = run("scan", self.src, "--config", self.cfg)

@@ -55,13 +55,16 @@ def excluded(rel, patterns):
     parts = Path(rel).parts
     return any(fnmatch.fnmatch(p, pat) for p in parts for pat in patterns)
 
-def read_text(p):
-    """Text of a file in UTF-8, UTF-16 with a byte order mark or a one-byte Windows/Latin encoding; None for a binary."""
+def read_texts(p):
+    """Ways to read a file: UTF-8, UTF-16 with a byte order mark or a one-byte Windows/Latin encoding; none for a binary."""
     data = p.read_bytes()
+    one_byte = data.decode("cp1252", "replace")
     try:
-        return data.decode("utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8")
+        if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+            return [data.decode("utf-16"), one_byte]  # one-byte text can start with those two bytes and still decode
+        return [data.decode("utf-8")]
     except UnicodeDecodeError:
-        return None if b"\0" in data else data.decode("cp1252", "replace")
+        return [] if b"\0" in data else [one_byte]
 
 def scan(root, c, warn=None):
     root = Path(root)
@@ -81,15 +84,15 @@ def scan(root, c, warn=None):
         if not p.is_file():
             continue
         try:
-            text = read_text(p)
+            texts = read_texts(p)
         except OSError:
             hits.append((str(rel), 0, "file cannot be read, so it was not checked")); continue
-        if text is None:
+        if not texts:
             if warn is not None: warn.append(str(rel))
             continue
         # UTF-32, or UTF-16 without a byte order mark: the patterns below may miss what it says
-        if "\0" in text and warn is not None: warn.append(str(rel))
-        for n, line in enumerate(text.splitlines(), 1):
+        if "\0" in texts[0] and warn is not None: warn.append(str(rel))
+        for n, line in (x for text in texts for x in enumerate(text.splitlines(), 1)):
             for term, rx in terms:
                 if rx.search(line): hits.append((str(rel), n, f"forbidden term '{term}'"))
             if PATH_RE.search(line): hits.append((str(rel), n, "personal absolute path"))
