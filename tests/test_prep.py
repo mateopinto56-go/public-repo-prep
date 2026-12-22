@@ -468,6 +468,28 @@ class Prep(unittest.TestCase):
                 out = lambda *a: subprocess.run(["git", "-C", str(dest), *a], capture_output=True, text=True)
                 self.assertEqual(out("ls-files").stdout, "main.py\n"); self.assertEqual(out("fsck", "--full").returncode, 0); self.assertNotIn("2001", out("log", "--format=%ad %cd").stdout)
 
+    def test_variables_that_name_another_repository_are_ignored(self):
+        repo, g = self.make_history("Someone Else"); state = lambda: (g("Jane Doe", "rev-parse", "HEAD"), g("Jane Doe", "status", "--porcelain")); before = state()
+        git_dir = str(repo / ".git")
+        for i, extra in enumerate(({"GIT_WORK_TREE": str(repo)}, {"GIT_DIR": git_dir, "GIT_WORK_TREE": str(repo)}, {"GIT_COMMON_DIR": git_dir}, {"GIT_OBJECT_DIRECTORY": str(repo / ".git" / "objects")})):
+            with self.subTest(list(extra)):
+                dest, call = self.d / f"out{i}", lambda *a: subprocess.run([sys.executable, str(BIN), *map(str, a), "--config", str(self.cfg)], capture_output=True, text=True, env={**os.environ, **extra})
+                r = call("export", self.src, dest); self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertEqual(state(), before)
+                self.assertEqual(subprocess.run(["git", "-C", str(dest), "ls-files"], capture_output=True, text=True).stdout, "main.py\n")
+                r = call("audit-history", dest); self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                r = call("audit-history", repo); self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
+    @unittest.skipIf(os.name == "nt", "the hook is a shell script")
+    def test_export_from_a_real_hook_leaves_that_repository_alone(self):
+        repo, g = self.make_history(); (repo / "private.txt").write_text("one\n"); g("Jane Doe", "add", "-A"); g("Jane Doe", "commit", "-q", "-m", "three")
+        hook = repo / ".git" / "hooks" / "pre-commit"; hook.parent.mkdir(exist_ok=True)
+        hook.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{BIN}" export "{self.src}" "{self.d}/out" --config "{self.cfg}" >"{self.d}/log" 2>&1\n'); hook.chmod(0o755)
+        (repo / "private.txt").write_text("two\n"); g("Jane Doe", "commit", "-q", "-a", "-m", "four")  # -a: the hook gets GIT_INDEX_FILE
+        self.assertIn("exported", (self.d / "log").read_text())
+        self.assertEqual(g("Jane Doe", "log", "--format=%s").split(), ["four", "three", "two", "one"]); self.assertEqual(g("Jane Doe", "show", "--format=", "--name-only").split(), ["private.txt"])
+        out = lambda *a: subprocess.run(["git", "-C", str(self.d / "out"), *a], capture_output=True, text=True).stdout
+        self.assertEqual(out("ls-files"), "main.py\n"); self.assertEqual(out("log", "--format=%s"), "Initial release\n")
+
     def test_accents_match_in_both_unicode_forms(self):
         nfc, nfd = "Garc\u00eda", "Garci\u0301a"
         for term, text in ((nfc, nfd), (nfd, nfc), (nfc, nfd.upper())):
