@@ -29,6 +29,7 @@ DEFAULTS = {
 PATH_RE = re.compile(r"(/Us[e]rs/[A-Za-z0-9._-]+|/home/[A-Za-z0-9._-]+|/Vol[u]mes/[A-Za-z0-9._ -]+|[A-Za-z]:[\\/]+Users[\\/])")
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 RETINA_RE = re.compile(r"@\d+(\.\d+)?x\.(png|jpe?g|gif|webp|avif|svg)$", re.I)  # logo@2x.png is a file, not an address
+ASSET_RE = re.compile(r"@[\w-]+(\.\d+x)?\.(png|jpe?g|gif|webp|avif|svg)$", re.I)  # icon@dark.svg
 KINDS = "example|sample|template|dist"
 ENV_RE = re.compile(rf"\.env(rc|[._-].*)?|(?!({KINDS})\.env$).+\.env", re.I)
 ENV_SAMPLE_RE = re.compile(rf"\.env[._-](.*[._-])?({KINDS})", re.I)
@@ -134,6 +135,9 @@ def scan(root, c, warn=None):
             hits.append((str(rel), 0, "symlink (not allowed: it could point outside the project)")); continue
         for term, folded in terms:
             if folded in fold(p.name): hits.append((str(rel), 0, f"forbidden term '{term}' in file name"))
+        if SECRET_RE.search(p.name): hits.append((str(rel), 0, "secret-looking string in file name"))
+        if warn is not None and not ASSET_RE.search(p.name) and any(not e.lower().startswith(tuple(allowed)) for e in EMAIL_RE.findall(p.name)):
+            warn.append(f"e-mail address in file name: {rel}")  # only a warning: a name can have the same shape
         if p.is_dir() and not os.access(p, os.R_OK | os.X_OK):
             hits.append((str(rel), 0, "folder cannot be read, so its contents were not checked")); closed.add(p)
         if not p.is_file():

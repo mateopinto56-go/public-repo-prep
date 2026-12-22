@@ -577,6 +577,14 @@ class Prep(unittest.TestCase):
         for name in ("notes.txt", "drafts/"): self.assertIn(f"committed, although the source repository ignores it: {name}", r.stderr)
         self.assertNotIn("main.py", r.stderr)
 
+    def test_keys_and_addresses_in_file_names(self):
+        key = self.src / ("AKI" + "AABCDEFGHIJKLMNOP.txt"); key.write_text("x\n")
+        r = run("scan", self.src, "--config", self.cfg)
+        self.assertEqual(r.returncode, 1, r.stdout); self.assertIn("secret-looking string in file name", r.stdout); key.unlink()
+        for name in ("bob@corp.test.csv", "icon@dark.svg", "logo@2x.png", "jane@example.com.txt"): (self.src / name).write_text("x\n")
+        r = run("scan", self.src, "--config", self.cfg)
+        self.assertEqual(r.returncode, 0, r.stdout); self.assertIn("e-mail address in file name: bob@corp.test.csv", r.stderr); self.assertEqual(r.stderr.count("in file name"), 1, r.stderr)
+
 
 class RetinaAssets(unittest.TestCase):
     def test_retina_file_names_are_not_e_mail_addresses(self):
