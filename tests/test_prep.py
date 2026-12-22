@@ -351,6 +351,17 @@ class Prep(unittest.TestCase):
                 self.assertNotIn("exported", r.stdout); self.assertIn(str(dest), r.stderr); self.assertTrue((dest / "main.py").exists())
 
 
+    def test_audit_history_checks_branches_that_only_exist_on_the_remote(self):
+        repo = self.d / "repo"; repo.mkdir()
+        def g(name, *a):
+            subprocess.run(["git", "-C", str(repo), "-c", f"user.name={name}", "-c", "user.email=jane@example.com", *a], check=True, capture_output=True)
+        g("Jane Doe", "init", "-q", "-b", "main"); g("Jane Doe", "commit", "-q", "--allow-empty", "-m", "one")
+        g("Jane Doe", "switch", "-q", "-c", "side"); g("Someone Else", "commit", "-q", "--allow-empty", "-m", "two"); g("Jane Doe", "switch", "-q", "main")
+        subprocess.run(["git", "clone", "-q", str(repo), str(self.d / "clone")], check=True, capture_output=True)
+        r = run("audit-history", self.d / "clone", "--config", self.cfg)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("author/committer differs", r.stdout)
+
+
 class RetinaAssets(unittest.TestCase):
     def test_retina_file_names_are_not_e_mail_addresses(self):
         d = Path(tempfile.mkdtemp())

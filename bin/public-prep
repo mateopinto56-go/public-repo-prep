@@ -10,7 +10,7 @@
       Each glob is compared with one file or folder name; a path such as private/* is an error. Global git hooks and ignore rules
       still apply; if the new commit then does not pass audit-history, export fails and leaves the copy there.
   public-prep audit-history DIR [--config prep.json]
-      Check every commit on local branches and tags: author and committer equal the configured identity, no coauthor or other trailers,
+      Check every commit on branches and tags, also the remote branches that were fetched: author and committer equal the configured identity, no coauthor or other trailers,
       no forbidden terms in messages.
 Config (JSON): see examples/prep.example.json. Nothing is ever pushed.
 """
@@ -174,7 +174,7 @@ def audit_history(d, c):
     require_history(d)
     terms = [t.lower() for t in c["forbidden_terms"]]
     bad = []
-    for line in git(d, "log", "--branches", "--tags", "HEAD", "-z", "--format=%H%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%(trailers:only)%x1f%B").split("\x00"):
+    for line in git(d, "log", "--branches", "--tags", "--remotes", "HEAD", "-z", "--format=%H%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%(trailers:only)%x1f%B").split("\x00"):
         if not line.strip(): continue
         h, an, ae, cn, ce, trailers, body = line.strip("\n").split("\x1f", 6)
         if (an, ae, cn, ce) != (c["author_name"], c["author_email"], c["author_name"], c["author_email"]):
