@@ -447,6 +447,16 @@ class Prep(unittest.TestCase):
         r = run("audit-history", repo, "--config", self.cfg)
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("v1 tagger differs", r.stdout); self.assertIn("v2 forbidden term", r.stdout)
 
+    def test_a_git_dir_in_the_environment_is_ignored(self):
+        repo, g = self.make_history("Someone Else"); before = g("Jane Doe", "rev-parse", "HEAD")
+        env = {**os.environ, "GIT_DIR": str(repo / ".git")}  # Git sets it for its hooks
+        dest = self.d / "out"
+        r = subprocess.run([sys.executable, str(BIN), "export", str(self.src), str(dest), "--config", str(self.cfg)], capture_output=True, text=True, env=env)
+        self.assertEqual(g("Jane Doe", "rev-parse", "HEAD"), before, "export wrote into the other repository")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertTrue((dest / ".git").is_dir())
+        r = subprocess.run([sys.executable, str(BIN), "audit-history", str(dest), "--config", str(self.cfg)], capture_output=True, text=True, env=env)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
 
 class RetinaAssets(unittest.TestCase):
     def test_retina_file_names_are_not_e_mail_addresses(self):
