@@ -194,5 +194,13 @@ class Prep(unittest.TestCase):
         self.assertEqual(list(dest.iterdir()), [])
 
 
+class RetinaAssets(unittest.TestCase):
+    def test_retina_file_names_are_not_e_mail_addresses(self):
+        d = Path(tempfile.mkdtemp())
+        (d / "index.html").write_text('<img src="logo' + '@2x.png" srcset="hero' + '@1.5x.webp 2x">\n')
+        r = subprocess.run([sys.executable, str(Path(__file__).resolve().parent.parent / "bin" / "public-prep"), "scan", str(d)], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -24,6 +24,7 @@ DEFAULTS = {
 }
 PATH_RE = re.compile(r"(/Us[e]rs/[A-Za-z0-9._-]+|/home/[A-Za-z0-9._-]+|/Vol[u]mes/[A-Za-z0-9._ -]+|[A-Za-z]:\\Users\\)")
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+RETINA_RE = re.compile(r"@\d+(\.\d+)?x\.(png|jpe?g|gif|webp|avif|svg)$", re.I)  # logo@2x.png is a file, not an address
 SECRET_RE = re.compile(r"(AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}|sk-(?:proj|ant)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)")
 
 def load(cfg):
@@ -79,7 +80,7 @@ def scan(root, c, warn=None):
                 if rx.search(line): hits.append((str(rel), n, f"forbidden term '{term}'"))
             if PATH_RE.search(line): hits.append((str(rel), n, "personal absolute path"))
             for e in EMAIL_RE.findall(line):
-                if e.lower() not in allowed: hits.append((str(rel), n, "e-mail address not on the allow list"))
+                if e.lower() not in allowed and not RETINA_RE.search(e): hits.append((str(rel), n, "e-mail address not on the allow list"))
             if SECRET_RE.search(line): hits.append((str(rel), n, "secret-looking string"))
     return hits
 
