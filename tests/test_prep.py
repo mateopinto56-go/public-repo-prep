@@ -382,6 +382,18 @@ class Prep(unittest.TestCase):
         self.assertEqual(sorted(x.relative_to(dest).as_posix() for x in dest.rglob("*") if ".git" not in x.relative_to(dest).parts), ["env", "git", "main.py", "sub"])
         self.assertFalse((dest / ".git" / "old-history-marker").exists())
 
+    def test_export_says_what_a_hook_changed_in_the_commit(self):
+        bodies = {"message": "printf 'private-branch: Initial release\\n' > \"$1\"", "files": "echo x > extra.txt; git add extra.txt", "nothing": "true"}
+        for name, body in bodies.items():
+            with self.subTest(name):
+                hooks = self.d / name; hooks.mkdir()
+                hook = hooks / ("commit-msg" if name == "message" else "pre-commit"); hook.write_text("#!/bin/sh\n" + body + "\n"); hook.chmod(0o755)
+                conf = self.d / (name + ".conf"); conf.write_text(f'[core]\n\thooksPath = "{hooks.as_posix()}"\n')
+                r = subprocess.run([sys.executable, str(BIN), "export", str(self.src), str(self.d / ("out-" + name)), "--config", str(self.cfg)], capture_output=True, text=True, env={**os.environ, "GIT_CONFIG_GLOBAL": str(conf)})
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertEqual("not your commit_message: private-branch" in r.stderr, name == "message", r.stderr)
+                self.assertEqual("changed after the scan: extra.txt" in r.stderr, name == "files", r.stderr)
+
     def test_export_fails_if_its_own_commit_does_not_pass_the_audit(self):
         hooks = self.d / "hooks"; hooks.mkdir()
         (hooks / "commit-msg").write_text("#!/bin/sh\nprintf '\\nReviewed-by: Bob\\n' >> \"$1\"\n"); (hooks / "commit-msg").chmod(0o755)

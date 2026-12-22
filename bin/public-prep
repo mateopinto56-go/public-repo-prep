@@ -195,7 +195,13 @@ def commit_all(src, dest, message, env):
     for name in ignored_by(src):  # .git/info/exclude and the .gitignore of a parent folder do not travel with the copy
         if name == "./" or any(a == name or name.endswith("/") and a.startswith(name) for a in added):
             print(f"warning: committed, although the source repository ignores it: {'the whole folder' if name == './' else name}", file=sys.stderr)
+    tree = git(dest, "write-tree", env=env).strip()
     git(dest, "commit", "-q", "--no-gpg-sign", "-m", message, env=env)
+    for name in git(dest, "diff-tree", "-r", "-z", "--name-only", tree, "HEAD", env=env).split("\0")[:-1]:
+        print(f"warning: a Git hook changed the commit, so this was changed after the scan: {name}", file=sys.stderr)
+    said = git(dest, "log", "-1", "--format=%B", env=env).strip()
+    if said.split() != message.split():
+        print(f"warning: a Git hook or setting changed the message, which is not your commit_message: {said}", file=sys.stderr)
 
 def export(src, dest, c):
     src, dest = Path(src), Path(dest)
