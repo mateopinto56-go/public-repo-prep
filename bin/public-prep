@@ -4,7 +4,7 @@
   public-prep scan DIR [--config prep.json]
       Report (text files only; binaries are skipped with a warning) forbidden terms, personal absolute paths, foreign e-mail addresses and secret-looking strings.
   public-prep export SRC DEST [--config prep.json]
-      Scan SRC; if it is clean, copy it to DEST (skipping .git, node_modules and the excluded globs) and create ONE
+      Scan SRC; if it is clean, copy it to DEST (always skipping .git and .env, plus the excluded globs) and create ONE
       commit with the configured author/committer and no trailers. If the scan finds anything it stops and creates nothing.
   public-prep audit-history DIR [--config prep.json]
       Check every commit: author and committer equal the configured identity, no coauthor or other trailers,
@@ -48,7 +48,7 @@ def load(cfg):
             if isinstance(default, str) and not isinstance(v, str):
                 bad(f"'{k}' must be a string")
         c.update(data)
-    c["exclude"] = [".git", *[e for e in c["exclude"] if e != ".git"]]  # a custom list must never export the old history
+    c["exclude"] = [".git", ".env", *c["exclude"]]  # a custom list must never export the old history or the secrets file
     return c
 
 def excluded(rel, patterns):

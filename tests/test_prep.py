@@ -119,6 +119,17 @@ class Prep(unittest.TestCase):
         self.assertTrue((dest / "main.py").exists())
         self.assertFalse((dest / ".git" / "old-history-marker").exists())
 
+    def test_export_never_copies_env_file_with_custom_exclude(self):
+        self.cfg.write_text(json.dumps({"exclude": ["dist"]}))
+        (self.src / "app").mkdir()
+        for d in (self.src, self.src / "app"):
+            (d / ".env").write_text("DB_PASSWORD=synthetic-value\n")
+        dest = self.d / "out_env"
+        r = run("export", self.src, dest, "--config", self.cfg)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue((dest / "main.py").exists())
+        self.assertEqual([p for p in dest.rglob(".env")], [])
+
     def test_audit_detects_foreign_author_and_trailer(self):
         r = self.d / "repo"; r.mkdir()
         g = lambda *a: subprocess.run(["git", "-C", str(r), *a], check=True, capture_output=True)

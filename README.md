@@ -5,7 +5,7 @@ English | [Español](README.es.md)
 Prepare a private working tree for publication. `public-prep` scans for things that should not go public, then exports a copy with a brand new one-commit history under the identity you configure. It never pushes.
 
 - `scan`: forbidden terms (your list), personal absolute paths, e-mail addresses not on an allow list, secret-looking strings, and symlinks (rejected). It reads **text files only**: binaries are skipped with a warning, so check them yourself.
-- `export`: scan the source, refuse (creating nothing) if anything is found, otherwise copy, create a single commit (no trailers) and run `gitleaks` if it is installed.
+- `export`: scan the source, refuse (creating nothing) if anything is found, otherwise copy, create a single commit (no trailers) and run `gitleaks` if it is installed. `.git` and `.env` are never copied; your own `exclude` list replaces the other defaults. Variants such as `.env.local` are copied unless you exclude them.
 - `audit-history`: every commit must carry the configured author and committer, with no coauthor lines or other trailers.
 
 ## Install
