@@ -56,15 +56,20 @@ def excluded(rel, patterns):
     return any(fnmatch.fnmatch(p, pat) for p in parts for pat in patterns)
 
 def read_texts(p):
-    """Ways to read a file: UTF-8, UTF-16 with a byte order mark or a one-byte Windows/Latin encoding; none for a binary."""
+    """(ways to read a file, warning or None): UTF-8, UTF-16 with a byte order mark or, as a guess, Windows-1252; none for a binary."""
+    binary = "not analyzed (binary)"
     data = p.read_bytes()
     one_byte = data.decode("cp1252", "replace")
     try:
         if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
-            return [data.decode("utf-16"), one_byte]  # one-byte text can start with those two bytes and still decode
-        return [data.decode("utf-8")]
+            texts = [data.decode("utf-16"), one_byte]  # one-byte text can start with those two bytes and still decode
+        else:
+            texts = [data.decode("utf-8")]
     except UnicodeDecodeError:
-        return [] if b"\0" in data else [one_byte]
+        if b"\0" in data: return [], binary
+        return [one_byte], "read as Windows-1252 (if it is in another encoding, check it yourself)"
+    # UTF-32, or UTF-16 without a byte order mark: the patterns may miss what it says
+    return texts, binary if "\0" in texts[0] else None
 
 def scan(root, c, warn=None):
     root = Path(root)
@@ -85,14 +90,10 @@ def scan(root, c, warn=None):
             if not p.is_dir(): hits.append((str(rel), 0, "not a regular file or folder, so it was not checked"))
             continue
         try:
-            texts = read_texts(p)
+            texts, warning = read_texts(p)
         except OSError:
             hits.append((str(rel), 0, "file cannot be read, so it was not checked")); continue
-        if not texts:
-            if warn is not None: warn.append(str(rel))
-            continue
-        # UTF-32, or UTF-16 without a byte order mark: the patterns below may miss what it says
-        if "\0" in texts[0] and warn is not None: warn.append(str(rel))
+        if warning and warn is not None: warn.append(f"{warning}: {rel}")
         for n, line in (x for text in texts for x in enumerate(text.splitlines(), 1)):
             for term, rx in terms:
                 if rx.search(line): hits.append((str(rel), n, f"forbidden term '{term}'"))
@@ -123,7 +124,7 @@ def export(src, dest, c):
         sys.exit("DEST must be empty or not exist")
     warn = []
     hits = scan(src, c, warn)  # scan the source first: nothing is created at DEST when something is found
-    for f in warn: print(f"warning: not analyzed (binary): {f}", file=sys.stderr)
+    for w in warn: print(f"warning: {w}", file=sys.stderr)
     if hits:
         for h in hits: print("%s:%d: %s" % h)
         sys.exit(f"{len(hits)} problem(s) found; fix them in the source and export again")
@@ -180,7 +181,7 @@ def main():
         require_dir(a.paths[0])
         warn = []
         hits = scan(a.paths[0], c, warn)
-        for f in warn: print(f"warning: not analyzed (binary): {f}", file=sys.stderr)
+        for w in warn: print(f"warning: {w}", file=sys.stderr)
         for h in hits: print("%s:%d: %s" % h)
         print("clean" if not hits else f"{len(hits)} problem(s)")
         return 1 if hits else 0

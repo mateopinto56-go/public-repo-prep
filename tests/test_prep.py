@@ -122,6 +122,16 @@ class Prep(unittest.TestCase):
                     r = run("scan", self.src, "--config", self.cfg)
                     self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("notes.txt:1: secret-looking", r.stdout)
 
+    def test_text_read_as_windows_1252_gives_a_warning(self):
+        cfg = self.d / "terms.json"; cfg.write_text(json.dumps({**json.loads(self.cfg.read_text()), "forbidden_terms": ["\u0420\u043e\u043c\u0430\u0448\u043a\u0430", "\u82b1\u5c4b"]}))
+        for enc, text in (("cp1251", "\u0420\u043e\u043c\u0430\u0448\u043a\u0430"), ("shift_jis", "\u82b1\u5c4b"), ("latin-1", "se\u00f1al")):
+            with self.subTest(enc):
+                (self.src / "notes.txt").write_bytes((text + "\n").encode(enc))
+                r = run("scan", self.src, "--config", cfg)
+                self.assertEqual(r.returncode, 0, r.stdout); self.assertIn("read as Windows-1252", r.stderr); self.assertIn("notes.txt", r.stderr)
+        (self.src / "notes.txt").write_text("se\u00f1al\n", encoding="utf-8")
+        self.assertNotIn("notes.txt", run("scan", self.src, "--config", cfg).stderr)
+
     def test_a_stray_null_byte_does_not_hide_a_secret(self):
         (self.src / "notes.txt").write_text("key = AKI" + "AABCDEFGHIJKLMNOP\n\0")
         r = run("scan", self.src, "--config", self.cfg)
