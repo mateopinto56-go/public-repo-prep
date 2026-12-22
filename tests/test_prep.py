@@ -311,6 +311,28 @@ class Prep(unittest.TestCase):
                 r = run("scan", self.src, "--config", self.cfg)
                 self.assertEqual(r.returncode, 1, r.stdout); self.assertIn("secret-looking", r.stdout)
 
+    def scan_line(self, line, *cfg):
+        (self.src / "a.txt").write_text(line + "\n", encoding="utf-8")
+        return run("scan", self.src, "--config", *(cfg or (self.cfg,)))
+
+    def test_accents_do_not_hide_a_home_folder_or_an_address(self):
+        users, home = "/Us" + "ers/", "/ho" + "me/"
+        bad = [(users + "\u00c1lvaro/x", "path"), (home + "\u00e1ngel/x", "path"), (home + "\u00f1andu", "path"), (home + "\u0438\u0432\u0430\u043d/x", "path"), ('"' + home + '\\u00e1ngel"', "path"),
+               ("jos\u00e9@corp.test", "e-mail"), ("jose\u0301@corp.test", "e-mail"), ("bob@espa\u00f1a.test", "e-mail"), ("jos%C3%A9@corp.test", "e-mail"), ("\u8054\u7cfbbob@corp.test", "e-mail"), ("2\u00d7bob@corp.test", "e-mail")]
+        for line, what in bad:
+            with self.subTest(line):
+                r = self.scan_line(line); self.assertEqual(r.returncode, 1, r.stdout); self.assertIn(what, r.stdout)
+        good = ("jane@example.com", "\u8054\u7cfbjane@example.com", "2\u00d7jane@example.com", "caf\u00e9 @ 3.50 cada uno", "GET /users/\u00e1ngel", "\u5728 " + home + "\u4e0b\u9762", home + "\u2026", "\u8c22\u8c22@bob.smith", "\u00e1@2x.png")
+        for line in good:
+            with self.subTest(line):
+                r = self.scan_line(line); self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_an_allowed_address_with_an_accent_is_allowed_in_both_forms(self):
+        for one, two in (("jos\u00e9@corp.test", "jose\u0301@corp.test"), ("jose\u0301@corp.test", "jos\u00e9@corp.test")):
+            cfg = self.d / "allowed.json"; cfg.write_text(json.dumps({"allowed_emails": [one]}))
+            for line in (one, two, two.upper()):
+                r = self.scan_line(line, cfg); self.assertEqual(r.returncode, 0, ascii(line) + r.stdout)
+
     def test_placeholders_and_similar_names_are_not_secrets(self):
         (self.src / "main.py").write_text("\n".join(["sk" + "_test_" + "a1B2" * 6, "ta" + "sk" + "_live_" + "a1B2" * 6, "sk" + "_live_...", "xo" + "xb-your-bot-token-goes-here-please"]) + "\n")
         r = run("scan", self.src, "--config", self.cfg)

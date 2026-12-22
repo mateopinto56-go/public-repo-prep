@@ -26,8 +26,10 @@ DEFAULTS = {
     "allowed_emails": [],
     "commit_message": "Initial release",
 }
-PATH_RE = re.compile(r"(/Us[e]rs/[A-Za-z0-9._-]+|/home/[A-Za-z0-9._-]+|/Vol[u]mes/[A-Za-z0-9._ -]+|[A-Za-z]:\\+[Uu]sers[\\/]|(?<![A-Za-z0-9])[A-Za-z]:/+[Uu]sers/)")
-EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+# Latin, Greek and Cyrillic letters with their accents. Chinese or Japanese text has no spaces, so there it would glue words to a path or an address
+LETTERS = "\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u052f\u1e00-\u1eff"
+PATH_RE = re.compile(r"(/Us[e]rs/[A-Za-z0-9._" + LETTERS + r"-]+|/home/[A-Za-z0-9._" + LETTERS + r"-]+|/Vol[u]mes/[A-Za-z0-9._ " + LETTERS + r"-]+|[A-Za-z]:\\+[Uu]sers[\\/]|(?<![A-Za-z0-9])[A-Za-z]:/+[Uu]sers/)")
+EMAIL_RE = re.compile(r"[A-Za-z0-9._%+" + LETTERS + r"-]+@[A-Za-z0-9." + LETTERS + r"-]+\.[A-Za-z]{2,}")
 RETINA_RE = re.compile(r"@\d+(\.\d+)?x\.(png|jpe?g|gif|webp|avif|svg)$", re.I)  # logo@2x.png is a file, not an address
 ASSET_RE = re.compile(r"@[\w-]+(\.\d+x)?\.(png|jpe?g|gif|webp|avif|svg)$", re.I)  # icon@dark.svg
 KINDS = "example|sample|template|dist"
@@ -119,7 +121,7 @@ def read_texts(p):
 def scan(root, c, warn=None):
     root = Path(root)
     terms = [(t, fold(t)) for t in c["forbidden_terms"]]
-    allowed = {e.lower() for e in c["allowed_emails"] + [c["author_email"]]}
+    allowed = {nfc(e).lower() for e in c["allowed_emails"] + [c["author_email"]]}
     hits, closed, used = [], set(), set()
     for p in sorted(root.rglob("*")):  # a folder comes before what is in it
         rel = p.relative_to(root)
@@ -159,7 +161,7 @@ def scan(root, c, warn=None):
                 if any(folded in s for s in folded_said): hits.append((str(rel), n, f"forbidden term '{term}'"))
             if any(map(PATH_RE.search, said)): hits.append((str(rel), n, "personal absolute path"))
             for e in dict.fromkeys(e for s in said for e in EMAIL_RE.findall(s)):
-                if e.lower() not in allowed and not RETINA_RE.search(e): hits.append((str(rel), n, "e-mail address not on the allow list"))
+                if nfc(e).lower() not in allowed and not RETINA_RE.search(e): hits.append((str(rel), n, "e-mail address not on the allow list"))
             if any(map(SECRET_RE.search, said)): hits.append((str(rel), n, "secret-looking string"))
     for pat in dict.fromkeys(c["exclude"]):
         if warn is not None and pat not in used and pat not in DEFAULTS["exclude"]:

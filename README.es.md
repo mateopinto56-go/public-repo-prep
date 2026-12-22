@@ -36,7 +36,7 @@ bin/public-prep audit-history ../my-public-project --config prep.json
 - Un término prohibido se encuentra con otras mayúsculas, en las dos formas Unicode de una tilde y detrás de escapes de JSON, HTML o URL. No se encuentra sin su tilde (`Garcia` por `García`), partido entre dos líneas, ni dentro de base64, imágenes o archivos comprimidos.
 - Un término prohibido con guion no se encuentra si el texto lleva otro guion: `acme-corp` no lo encuentra con guion medio ni con guion de no separación (U+2011).
 - Los escapes de JSON, HTML y URL se deshacen una vez, también para rutas, correos y claves. No se deshacen: un escape dentro de otro, los de URL en Latin-1 (`Garc%EDa`), los octales (`\303\255`), `\u{ed}`, ni ningún escape dentro de un nombre de archivo (`Garc%C3%ADa.txt`).
-- No encuentra una carpeta personal de macOS o Linux cuyo usuario empieza por una letra no ASCII (`Ángel`, `ñandu`), ni un correo con una letra así junto a la arroba (`josé@corp.test`).
+- Encuentra carpetas personales y correos con letras latinas, griegas o cirílicas (`Ángel`, `josé@corp.test`). No encuentra una carpeta personal de macOS o Linux cuyo usuario empieza por una letra de otra escritura, como la china o la árabe, ni un correo con una letra así junto a la arroba.
 - El commit nuevo nunca va firmado, aunque tu configuración de Git firme los commits: una firma llevaría tu clave real.
 - `audit-history` no lee los nombres de ramas y etiquetas, ni una etiqueta que apunta a otra. En un clon de una sola rama solo ve lo que se trajo.
 - Un resultado limpio no prueba que no quede nada privado: lee la copia antes de subirla.
