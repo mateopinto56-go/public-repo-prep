@@ -190,7 +190,7 @@ def commit_all(src, dest, message, env):
     for name in ignored_by(src):  # .git/info/exclude and the .gitignore of a parent folder do not travel with the copy
         if name == "./" or any(a == name or name.endswith("/") and a.startswith(name) for a in added):
             print(f"warning: committed, although the source repository ignores it: {'the whole folder' if name == './' else name}", file=sys.stderr)
-    git(dest, "commit", "-q", "-m", message, env=env)
+    git(dest, "commit", "-q", "--no-gpg-sign", "-m", message, env=env)
 
 def export(src, dest, c):
     src, dest = Path(src), Path(dest)

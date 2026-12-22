@@ -583,6 +583,18 @@ class Prep(unittest.TestCase):
         (self.src / "data.txt").write_text("?email=jane%40example.com\n")
         self.assertEqual(run("scan", self.src, "--config", self.cfg).returncode, 0)
 
+    def test_the_new_commit_is_never_signed(self):
+        # Your own Git configuration and its hooks stay in force here: signing is only added to them, with a program that always fails.
+        env = {k: v for k, v in os.environ.items() if k not in ("GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM")}
+        mine = lambda key, other: subprocess.run(["git", "config", "--global", key], capture_output=True, text=True, env=env).stdout.strip() or other
+        self.cfg.write_text(json.dumps({"author_name": mine("user.name", "Jane Doe"), "author_email": mine("user.email", "jane@example.com")}))
+        extra = {"commit.gpgsign": "true", "gpg.format": "openpgp", "gpg.program": "false"}
+        env["GIT_CONFIG_COUNT"] = str(len(extra))
+        for i, (k, v) in enumerate(extra.items()): env[f"GIT_CONFIG_KEY_{i}"], env[f"GIT_CONFIG_VALUE_{i}"] = k, v
+        r = subprocess.run([sys.executable, str(BIN), "export", str(self.src), str(self.d / "out"), "--config", str(self.cfg)], capture_output=True, text=True, env=env)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("gpgsig", subprocess.run(["git", "-C", str(self.d / "out"), "cat-file", "commit", "HEAD"], capture_output=True, text=True, check=True).stdout)
+
     def test_a_repository_inside_the_source_gives_a_warning(self):
         inner = self.src / "vendor" / "lib"; inner.mkdir(parents=True); (inner / ".git").write_text("gitdir: ../../.git/modules/lib\n"); (inner / "a.py").write_text("1\n")
         (self.src / ".git").mkdir()
