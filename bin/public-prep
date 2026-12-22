@@ -168,7 +168,7 @@ def commit_all(dest, message, env):
 def export(src, dest, c):
     src, dest = Path(src), Path(dest)
     require_dir(src)
-    if src.resolve() == dest.resolve() or src.resolve() in dest.resolve().parents:
+    if any(p.exists() and p.samefile(src) for p in (dest.resolve(), *dest.resolve().parents)):
         print("public-prep: DEST must be outside SRC", file=sys.stderr)
         sys.exit(2)
     if dest.exists() and any(dest.iterdir()):

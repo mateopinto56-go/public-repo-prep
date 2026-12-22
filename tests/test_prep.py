@@ -544,6 +544,11 @@ class Prep(unittest.TestCase):
         g("Jane Doe", "replace", g("Jane Doe", "rev-parse", "v1"), g("Jane Doe", "rev-parse", "good"))
         self.assertIn("v1 tagger differs", run("audit-history", repo, "--config", self.cfg).stdout)
 
+    def test_destination_inside_source_with_other_capitals(self):
+        if not (self.d / "SRC").exists(): self.skipTest("needs a disk that ignores capital letters")
+        r = run("export", self.d / "SRC", self.src / "out", "--config", self.cfg)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr); self.assertFalse((self.src / "out").exists())
+
 
 class RetinaAssets(unittest.TestCase):
     def test_retina_file_names_are_not_e_mail_addresses(self):
