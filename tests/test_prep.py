@@ -139,6 +139,14 @@ class Prep(unittest.TestCase):
                 p.chmod(mode)
                 self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn(name, r.stdout)
 
+    @unittest.skipIf(not hasattr(os, "geteuid") or os.geteuid() == 0, "needs a user bound by file permissions")
+    def test_folder_that_can_be_listed_but_not_entered(self):
+        d = self.src / "private"; (d / "sub").mkdir(parents=True); (d / "a.txt").write_text("x\n")
+        d.chmod(0o400); self.addCleanup(d.chmod, 0o700)
+        r = run("scan", self.src, "--config", self.cfg)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertNotIn("Traceback", r.stderr)
+        self.assertEqual(r.stdout.count("private"), 1, r.stdout); self.assertIn("folder cannot be read", r.stdout)
+
     @unittest.skipUnless(hasattr(os, "mkfifo"), "needs named pipes")
     def test_named_pipe_is_not_clean(self):
         os.mkfifo(self.src / "pipe")
