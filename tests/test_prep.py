@@ -534,6 +534,16 @@ class Prep(unittest.TestCase):
     def test_says_when_there_is_no_config(self):
         self.assertIn("no --config", run("scan", self.src).stderr); self.assertNotIn("no --config", run("scan", self.src, "--config", self.cfg).stderr)
 
+    def test_audit_history_reads_what_a_tag_replacement_or_a_graft_hides(self):
+        repo, g = self.make_history("Someone Else")
+        (repo / ".git" / "info").mkdir(exist_ok=True); (repo / ".git" / "info" / "grafts").write_text(g("Jane Doe", "rev-parse", "HEAD") + "\n")  # HEAD without its parent
+        r = run("audit-history", repo, "--config", self.cfg)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("author/committer differs", r.stdout)
+        (repo / ".git" / "info" / "grafts").unlink()
+        g("Someone Else", "tag", "-a", "v1", "-m", "release"); g("Jane Doe", "tag", "-a", "good", "-m", "release")
+        g("Jane Doe", "replace", g("Jane Doe", "rev-parse", "v1"), g("Jane Doe", "rev-parse", "good"))
+        self.assertIn("v1 tagger differs", run("audit-history", repo, "--config", self.cfg).stdout)
+
 
 class RetinaAssets(unittest.TestCase):
     def test_retina_file_names_are_not_e_mail_addresses(self):

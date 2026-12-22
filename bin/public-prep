@@ -231,7 +231,7 @@ def audit_history(d, c):
             bad.append((h[:8], "trailer or co-author line in message"))
         if any(t in fold(body) for t in terms):
             bad.append((h[:8], "forbidden term in message"))
-    for line in git(d, "for-each-ref", "refs/tags", "--format=%(objecttype)%1f%(refname:short)%1f%(taggername)%1f%(taggeremail)%1f%(contents)%00").split("\x00"):
+    for line in git(d, "--no-replace-objects", "for-each-ref", "refs/tags", "--format=%(objecttype)%1f%(refname:short)%1f%(taggername)%1f%(taggeremail)%1f%(contents)%00").split("\x00"):
         kind, *rest = line.lstrip("\n").split("\x1f", 4)
         if kind != "tag": continue  # a tag without a message of its own points straight at a commit
         tag, tn, te, body = rest
@@ -244,6 +244,7 @@ def main():
               "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_IMPLICIT_WORK_TREE", "GIT_GRAFT_FILE", "GIT_NO_REPLACE_OBJECTS",
               "GIT_REPLACE_REF_BASE", "GIT_PREFIX", "GIT_SHALLOW_FILE", "GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE"):
         os.environ.pop(k, None)  # Git sets them for its hooks, and they win over the folder given here
+    os.environ["GIT_GRAFT_FILE"] = os.devnull  # .git/info/grafts can hide commits from the audit
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=["scan", "export", "audit-history"])
     ap.add_argument("paths", nargs="+")
