@@ -19,7 +19,12 @@ Python 3.8+ y git. Opcional: [gitleaks](https://github.com/gitleaks/gitleaks).
 ## Ejemplo
 
 ```sh
-cp examples/prep.example.json prep.json   # edita identidad y términos prohibidos
+cp examples/prep.example.json prep.json
+```
+
+Edita la identidad y los términos prohibidos en `prep.json`. Después:
+
+```sh
 bin/public-prep scan ../my-private-project --config prep.json
 bin/public-prep export ../my-private-project ../my-public-project --config prep.json
 bin/public-prep audit-history ../my-public-project --config prep.json
