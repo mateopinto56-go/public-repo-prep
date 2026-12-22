@@ -27,7 +27,7 @@ DEFAULTS = {
     "commit_message": "Initial release",
 }
 # Latin, Greek and Cyrillic letters with their accents. Chinese or Japanese text has no spaces, so there it would glue words to a path or an address
-LETTERS = "\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u052f\u1e00-\u1eff"
+LETTERS = "\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u052f\u1e00-\u1fff"
 PATH_RE = re.compile(r"(/Us[e]rs/[A-Za-z0-9._" + LETTERS + r"-]+|/home/[A-Za-z0-9._" + LETTERS + r"-]+|/Vol[u]mes/[A-Za-z0-9._ " + LETTERS + r"-]+|[A-Za-z]:\\+[Uu]sers[\\/]|(?<![A-Za-z0-9])[A-Za-z]:/+[Uu]sers/)")
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+" + LETTERS + r"-]+@[A-Za-z0-9." + LETTERS + r"-]+\.[A-Za-z]{2,}")
 RETINA_RE = re.compile(r"@\d+(\.\d+)?x\.(png|jpe?g|gif|webp|avif|svg)$", re.I)  # logo@2x.png is a file, not an address

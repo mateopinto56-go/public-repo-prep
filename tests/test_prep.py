@@ -324,7 +324,7 @@ class Prep(unittest.TestCase):
     def test_accents_do_not_hide_a_home_folder_or_an_address(self):
         users, home = "/Us" + "ers/", "/ho" + "me/"
         bad = [(users + "\u00c1lvaro/x", "path"), (home + "\u00e1ngel/x", "path"), (home + "\u00f1andu", "path"), (home + "\u0438\u0432\u0430\u043d/x", "path"), ('"' + home + '\\u00e1ngel"', "path"),
-               ("jos\u00e9@corp.test", "e-mail"), ("jose\u0301@corp.test", "e-mail"), ("bob@espa\u00f1a.test", "e-mail"), ("jos%C3%A9@corp.test", "e-mail"), ("\u8054\u7cfbbob@corp.test", "e-mail"), ("2\u00d7bob@corp.test", "e-mail")]
+               ("jos\u00e9@corp.test", "e-mail"), ("jose\u0301@corp.test", "e-mail"), ("bob@espa\u00f1a.test", "e-mail"), ("\u1f00\u03bb\u03c6\u1fb3@corp.test", "e-mail"), ("jos%C3%A9@corp.test", "e-mail"), ("\u8054\u7cfbbob@corp.test", "e-mail"), ("2\u00d7bob@corp.test", "e-mail")]
         for line, what in bad:
             with self.subTest(line):
                 r = self.scan_line(line); self.assertEqual(r.returncode, 1, r.stdout); self.assertIn(what, r.stdout)
