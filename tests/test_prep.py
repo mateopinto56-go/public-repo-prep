@@ -269,6 +269,16 @@ class Prep(unittest.TestCase):
             r = run("scan", self.src, "--config", self.cfg)
             self.assertEqual(r.returncode, 1, (token, r.stdout)); self.assertIn("secret-looking", r.stdout)
 
+    @unittest.skipIf(os.name == "nt", "the fake gitleaks is a shell script")
+    def test_export_shows_why_gitleaks_failed(self):
+        fake = self.d / "bin"; fake.mkdir()
+        (fake / "gitleaks").write_text("#!/bin/sh\necho 'Error: unknown command \"git\" for \"gitleaks\"' >&2\nexit 1\n")
+        (fake / "gitleaks").chmod(0o755)
+        r = subprocess.run([sys.executable, str(BIN), "export", str(self.src), str(self.d / "out"), "--config", str(self.cfg)],
+                           capture_output=True, text=True, env={**os.environ, "PATH": f"{fake}{os.pathsep}{os.environ['PATH']}"})
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("unknown command", r.stderr); self.assertIn("gitleaks failed or found something", r.stderr)
+
     def test_export_refuses_destination_inside_source(self):
         dest = self.src / "out"; dest.mkdir()
         r = run("export", self.src, dest, "--config", self.cfg)

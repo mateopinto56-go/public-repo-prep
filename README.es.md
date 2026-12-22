@@ -14,7 +14,7 @@ Prepara un árbol de trabajo privado para publicarlo. `public-prep` busca lo que
 git clone https://github.com/mateopinto56-go/public-repo-prep.git && cd public-repo-prep && chmod +x bin/public-prep
 ```
 
-Python 3.8+ y git. Opcional: [gitleaks](https://github.com/gitleaks/gitleaks).
+Python 3.8+ y git. Opcional: [gitleaks](https://github.com/gitleaks/gitleaks) 8.19.1 o posterior.
 
 ## Ejemplo
 

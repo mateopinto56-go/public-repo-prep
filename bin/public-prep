@@ -138,7 +138,8 @@ def export(src, dest, c):
     if shutil.which("gitleaks"):
         r = subprocess.run(["gitleaks", "git", "--no-banner", str(dest)], capture_output=True, text=True)
         if r.returncode != 0:
-            sys.exit("gitleaks found something in the new history")
+            print(r.stderr.strip(), file=sys.stderr)
+            sys.exit("gitleaks failed or found something in the new history")
     print("exported", dest, git(dest, "rev-parse", "HEAD").strip())
 
 def require_history(d):
