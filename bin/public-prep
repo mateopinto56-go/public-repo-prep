@@ -187,8 +187,8 @@ def commit_all(src, dest, message, env):
         print(f"warning: copied but not committed, because a Git ignore rule covers it: {name}", file=sys.stderr)
     added = git(dest, "ls-files", "-z", env=env).split("\0")[:-1]
     for name in ignored_by(src):  # .git/info/exclude and the .gitignore of a parent folder do not travel with the copy
-        if any(a == name or name.endswith("/") and a.startswith(name) for a in added):
-            print(f"warning: committed, although the source repository ignores it: {name}", file=sys.stderr)
+        if name == "./" or any(a == name or name.endswith("/") and a.startswith(name) for a in added):
+            print(f"warning: committed, although the source repository ignores it: {'the whole folder' if name == './' else name}", file=sys.stderr)
     git(dest, "commit", "-q", "-m", message, env=env)
 
 def export(src, dest, c):

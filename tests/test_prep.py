@@ -576,6 +576,9 @@ class Prep(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         for name in ("notes.txt", "drafts/"): self.assertIn(f"committed, although the source repository ignores it: {name}", r.stderr)
         self.assertNotIn("main.py", r.stderr)
+        (repo / ".gitignore").write_text("app/\n")  # the source itself
+        r = run("export", app, self.d / "out2", "--config", self.cfg)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn("committed, although the source repository ignores it: the whole folder", r.stderr)
 
     def test_keys_and_addresses_in_file_names(self):
         key = self.src / ("AKI" + "AABCDEFGHIJKLMNOP.txt"); key.write_text("x\n")
