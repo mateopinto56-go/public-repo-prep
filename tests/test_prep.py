@@ -379,6 +379,13 @@ class Prep(unittest.TestCase):
                 self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertNotIn("Traceback", r.stderr)
                 self.assertIn("git commit failed: ", r.stderr); self.assertIn("the copy was left at", r.stderr)
 
+    def test_name_that_git_trims_passes_its_own_audit(self):
+        for i, name in enumerate(("Jane Doe Jr.", "Jane Doe,", '"Jane Doe"')):  # old versions of Git also trim the dot
+            with self.subTest(name):
+                self.cfg.write_text(json.dumps({"author_name": name, "author_email": "jane@example.com"}))
+                r = run("export", self.src, self.d / f"out{i}", "--config", self.cfg)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
 
 class RetinaAssets(unittest.TestCase):
     def test_retina_file_names_are_not_e_mail_addresses(self):

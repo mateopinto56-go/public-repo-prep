@@ -179,11 +179,13 @@ def require_history(d):
 def audit_history(d, c):
     require_history(d)
     terms = [t.lower() for t in c["forbidden_terms"]]
+    crud = "".join(map(chr, range(33))) + ".,:;<>\"\\'"  # Git drops these from the ends of a name (the dot, only in old versions)
+    name, email = c["author_name"].strip(crud), c["author_email"].strip(crud)
     bad = []
     for line in git(d, "log", "--branches", "--tags", "--remotes", "HEAD", "-z", "--format=%H%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%(trailers:only)%x1f%B").split("\x00"):
         if not line.strip(): continue
         h, an, ae, cn, ce, trailers, body = line.strip("\n").split("\x1f", 6)
-        if (an, ae, cn, ce) != (c["author_name"], c["author_email"], c["author_name"], c["author_email"]):
+        if tuple(x.strip(crud) for x in (an, ae, cn, ce)) != (name, email, name, email):
             bad.append((h[:8], "author/committer differs from configured identity"))
         rest = "\n".join(body.splitlines()[1:])  # message body, excluding the subject line
         if trailers.strip() or re.search(r"^[A-Za-z-]+: .+@.+$", rest, re.M) or "co-" + "authored-by" in rest.lower():
