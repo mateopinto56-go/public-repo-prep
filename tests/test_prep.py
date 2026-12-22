@@ -311,6 +311,12 @@ class Prep(unittest.TestCase):
                 r = run("scan", self.src, "--config", self.cfg)
                 self.assertEqual(r.returncode, 1, r.stdout); self.assertIn("secret-looking", r.stdout)
 
+    def test_scan_finds_a_pgp_private_key(self):
+        for kind, rc in (("PGP PRIV" + "ATE KEY BLOCK", 1), ("OPENSSH PRIV" + "ATE KEY", 1), ("PGP PUBLIC KEY BLOCK", 0), ("PGP MESSAGE", 0)):
+            with self.subTest(kind):
+                (self.src / "k.asc").write_text("-----BEGIN " + kind + "-----\n")
+                self.assertEqual(run("scan", self.src, "--config", self.cfg).returncode, rc)
+
     def scan_line(self, line, *cfg):
         (self.src / "a.txt").write_text(line + "\n", encoding="utf-8")
         return run("scan", self.src, "--config", *(cfg or (self.cfg,)))
