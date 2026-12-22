@@ -362,6 +362,15 @@ class Prep(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("author/committer differs", r.stdout)
 
 
+    @unittest.skipIf(os.name == "nt", "the fake gitleaks is a shell script")
+    def test_export_says_that_the_copy_stays_when_gitleaks_finds_something(self):
+        fake = self.d / "bin"; fake.mkdir(); (fake / "gitleaks").write_text("#!/bin/sh\nexit 1\n"); (fake / "gitleaks").chmod(0o755)
+        dest = self.d / "out"
+        r = subprocess.run([sys.executable, str(BIN), "export", str(self.src), str(dest), "--config", str(self.cfg)],
+                           capture_output=True, text=True, env={**os.environ, "PATH": f"{fake}{os.pathsep}{os.environ['PATH']}"})
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn(f"the copy was left at {dest}", r.stderr); self.assertTrue((dest / "main.py").exists())
+
+
 class RetinaAssets(unittest.TestCase):
     def test_retina_file_names_are_not_e_mail_addresses(self):
         d = Path(tempfile.mkdtemp())
