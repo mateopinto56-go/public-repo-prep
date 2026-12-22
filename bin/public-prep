@@ -5,7 +5,7 @@
       Report (text files only; binaries are skipped with a warning) forbidden terms, personal absolute paths, foreign e-mail addresses and six kinds of secret
       (AWS access key IDs, GitHub tokens, long sk- API keys, Stripe live keys, Slack tokens, private key blocks). Skips .git, .env and the excluded globs.
   public-prep export SRC DEST [--config prep.json]
-      Scan SRC; if it is clean, copy it to DEST (always skipping .git and .env, plus the excluded globs) and create ONE
+      Scan SRC; if it is clean, copy it to DEST (always skipping .git and .env, in any capitals, plus the excluded globs) and create ONE
       commit with the configured author/committer and message. If the scan finds anything it stops and creates nothing.
       Each glob is compared with one file or folder name; a path such as private/* is an error. Global git hooks and ignore rules
       still apply; if the new commit then does not pass audit-history, export fails and leaves the copy there.
@@ -72,7 +72,7 @@ def load(cfg):
             if name in ("", ".", "..") or "/" in name or os.sep in name:
                 bad(f"'exclude' pattern '{p}' can never match: each one is compared with a single file or folder name, not with a path")
         c["exclude"] = [p.rstrip("/") for p in c["exclude"]]
-    c["exclude"] = [".git", ".env", *c["exclude"]]  # a custom list must never export the old history or the secrets file
+    c["exclude"] = [*ALWAYS, *c["exclude"]]  # a custom list must never export the old history or the secrets file
     return c
 
 def nfc(s):
@@ -94,9 +94,11 @@ def readings(line):
     if "%" in line: out.append(unquote(line))
     return out
 
+ALWAYS = (".git", ".env")  # in any capitals: on macOS and Windows, .GIT is .git, and it holds the old history
+
 def excluded(rel, patterns):
     parts = Path(rel).parts
-    return any(fnmatch.fnmatch(nfc(p), nfc(pat)) for p in parts for pat in patterns)
+    return any(fnmatch.fnmatch(nfc(p), nfc(pat)) or pat in ALWAYS and p.lower() == pat for p in parts for pat in patterns)
 
 def read_texts(p):
     """(ways to read a file, warning or None): UTF-8, UTF-16 with a byte order mark or, as a guess, Windows-1252; none for a binary."""
@@ -125,11 +127,11 @@ def scan(root, c, warn=None):
             continue
         out = [pat for pat in c["exclude"] if excluded(p.name, [pat])]
         used.update(out)
-        if warn is not None and p.name == ".git" and p.parent != root:
+        if warn is not None and p.name.lower() == ".git" and p.parent != root:
             warn.append(f"another repository or a submodule, and export copies its files: {rel.parent}")
         if out: continue
         for pat in c["exclude"] if warn is not None else ():
-            if fnmatch.fnmatchcase(fold(p.name), fold(pat)) and not (pat == ".env" and p.is_file()):  # a file has its own warning below
+            if fnmatch.fnmatchcase(fold(p.name), fold(pat)):
                 warn.append(f"not left out, because its capital letters differ from exclude pattern '{pat}': {rel}")
         if p.is_symlink():
             hits.append((str(rel), 0, "symlink (not allowed: it could point outside the project)")); continue

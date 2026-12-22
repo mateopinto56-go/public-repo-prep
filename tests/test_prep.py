@@ -338,6 +338,16 @@ class Prep(unittest.TestCase):
         self.assertNotIn("main.py", r.stderr)
 
 
+    def test_git_and_env_are_left_out_in_any_capitals(self):
+        old = self.src / ".GIT"; old.mkdir(); (old / "old-history-marker").write_text("x")
+        (self.src / "sub").mkdir()
+        for name in (".ENV", "sub/.Env"): (self.src / name).write_text("DB_PASSWORD=synthetic-value\n")
+        (self.src / "env").write_text("x\n"); (self.src / "git").write_text("x\n")  # only similar names
+        dest = self.d / "out"; r = run("export", self.src, dest, "--config", self.cfg)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(sorted(x.relative_to(dest).as_posix() for x in dest.rglob("*") if ".git" not in x.relative_to(dest).parts), ["env", "git", "main.py", "sub"])
+        self.assertFalse((dest / ".git" / "old-history-marker").exists())
+
     def test_export_fails_if_its_own_commit_does_not_pass_the_audit(self):
         hooks = self.d / "hooks"; hooks.mkdir()
         (hooks / "commit-msg").write_text("#!/bin/sh\nprintf '\\nReviewed-by: Bob\\n' >> \"$1\"\n"); (hooks / "commit-msg").chmod(0o755)
@@ -404,7 +414,7 @@ class Prep(unittest.TestCase):
             self.assertNotIn("matched nothing", run("scan", self.src, "--config", cfg).stderr)
 
     def test_environment_files_are_named(self):
-        for name in (".env.local", ".env.production", "prod.env", ".envrc", ".ENV"):
+        for name in (".env.local", ".env.production", "prod.env", ".envrc", ".ENV.local"):
             with self.subTest(name):
                 p = self.src / name; p.write_text("DB_PASSWORD=synthetic-value\n")
                 for args in (("scan", self.src), ("export", self.src, self.d / ("out" + name))):
