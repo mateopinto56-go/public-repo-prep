@@ -11,7 +11,7 @@ Prepare a private working tree for publication. `public-prep` scans for things t
 ## Install
 
 ```sh
-git clone <this repo> && cd public-repo-prep && chmod +x bin/public-prep
+git clone https://github.com/mateopinto56-go/public-repo-prep.git && cd public-repo-prep && chmod +x bin/public-prep
 ```
 
 Python 3.8+ and git. Optional: [gitleaks](https://github.com/gitleaks/gitleaks).
