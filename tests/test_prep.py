@@ -463,7 +463,7 @@ class Prep(unittest.TestCase):
         for name in (".env.local", ".env.production", "prod.env", ".envrc", ".ENV.local"):
             with self.subTest(name):
                 p = self.src / name; p.write_text("DB_PASSWORD=synthetic-value\n")
-                for args in (("scan", self.src), ("export", self.src, self.d / ("out" + name))):
+                for args in (("scan", self.src), ("export", self.src, self.d / f"out{len(list(self.d.iterdir()))}")):
                     r = run(*args, "--config", self.cfg)
                     self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertRegex(r.stderr, "environment file.*: " + re.escape(name))
                 p.unlink()
