@@ -1,4 +1,4 @@
-import json, subprocess, sys, tempfile, unittest
+import json, os, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 BIN = Path(__file__).resolve().parent.parent / "bin" / "public-prep"
@@ -94,6 +94,41 @@ class Prep(unittest.TestCase):
         (self.src / "blob.bin").write_bytes(bytes(range(256)))
         r = run("scan", self.src, "--config", self.cfg)
         self.assertEqual(r.returncode, 0); self.assertIn("not analyzed", r.stderr)
+
+    def test_text_in_other_encodings_is_scanned(self):
+        text = "# Contrase\u00f1a de producci\u00f3n\nkey = AKI" + "AABCDEFGHIJKLMNOP\n"
+        for enc in ("latin-1", "cp1252", "utf-16"):
+            with self.subTest(enc):
+                (self.src / "notes.txt").write_bytes(text.encode(enc))
+                r = run("scan", self.src, "--config", self.cfg)
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("notes.txt:2: secret-looking", r.stdout)
+                dest = self.d / ("out-" + enc)
+                self.assertNotEqual(run("export", self.src, dest, "--config", self.cfg).returncode, 0)
+                self.assertFalse(dest.exists())
+
+    def test_text_in_an_unsupported_encoding_gives_a_warning(self):
+        for enc in ("utf-32", "utf-16-le"):  # utf-16-le: no byte order mark
+            with self.subTest(enc):
+                (self.src / "notes.txt").write_bytes(("key = AKI" + "AABCDEFGHIJKLMNOP\n").encode(enc))
+                r = run("scan", self.src, "--config", self.cfg)
+                self.assertIn("not analyzed (binary): notes.txt", r.stderr)
+
+    def test_a_stray_null_byte_does_not_hide_a_secret(self):
+        (self.src / "notes.txt").write_text("key = AKI" + "AABCDEFGHIJKLMNOP\n\0")
+        r = run("scan", self.src, "--config", self.cfg)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("notes.txt:1: secret-looking", r.stdout)
+
+    @unittest.skipIf(not hasattr(os, "geteuid") or os.geteuid() == 0, "needs a user bound by file permissions")
+    def test_unreadable_file_or_folder_is_not_clean(self):
+        (self.src / "private").mkdir(); (self.src / "secret.txt").write_text("x\n")
+        for name, mode in (("private", 0o700), ("secret.txt", 0o600)):
+            with self.subTest(name):
+                p = self.src / name
+                p.chmod(0)
+                self.addCleanup(p.chmod, mode)
+                r = run("scan", self.src, "--config", self.cfg)
+                p.chmod(mode)
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn(name, r.stdout)
 
     def test_refused_export_creates_nothing(self):
         (self.src / "x.md").write_text("see /home/someone/file\n")
