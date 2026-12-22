@@ -187,6 +187,12 @@ class Prep(unittest.TestCase):
             r = run("scan", self.src, "--config", self.cfg)
             self.assertEqual(r.returncode, 1, (token, r.stdout)); self.assertIn("secret-looking", r.stdout)
 
+    def test_export_refuses_destination_inside_source(self):
+        dest = self.src / "out"; dest.mkdir()
+        r = run("export", self.src, dest, "--config", self.cfg)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertEqual(list(dest.iterdir()), [])
+
 
 if __name__ == "__main__":
     unittest.main()

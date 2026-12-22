@@ -94,6 +94,9 @@ def require_dir(path):
 def export(src, dest, c):
     src, dest = Path(src), Path(dest)
     require_dir(src)
+    if src.resolve() == dest.resolve() or src.resolve() in dest.resolve().parents:
+        print("public-prep: DEST must be outside SRC", file=sys.stderr)
+        sys.exit(2)
     if dest.exists() and any(dest.iterdir()):
         sys.exit("DEST must be empty or not exist")
     warn = []
