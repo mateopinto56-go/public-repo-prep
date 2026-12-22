@@ -84,11 +84,14 @@ def scan(root, c, warn=None):
     root = Path(root)
     terms = [(t, re.compile(re.escape(t), re.I)) for t in c["forbidden_terms"]]
     allowed = {e.lower() for e in c["allowed_emails"] + [c["author_email"]]}
-    hits, closed = [], set()
+    hits, closed, used = [], set(), set()
     for p in sorted(root.rglob("*")):  # a folder comes before what is in it
         rel = p.relative_to(root)
-        if excluded(rel, c["exclude"]) or not closed.isdisjoint(p.parents):
+        if excluded(rel.parent, c["exclude"]) or not closed.isdisjoint(p.parents):
             continue
+        out = [pat for pat in c["exclude"] if excluded(p.name, [pat])]
+        used.update(out)
+        if out: continue
         if p.is_symlink():
             hits.append((str(rel), 0, "symlink (not allowed: it could point outside the project)")); continue
         for term, rx in terms:
@@ -110,6 +113,9 @@ def scan(root, c, warn=None):
             for e in EMAIL_RE.findall(line):
                 if e.lower() not in allowed and not RETINA_RE.search(e): hits.append((str(rel), n, "e-mail address not on the allow list"))
             if SECRET_RE.search(line): hits.append((str(rel), n, "secret-looking string"))
+    for pat in dict.fromkeys(c["exclude"]):
+        if warn is not None and pat not in used and pat not in DEFAULTS["exclude"]:
+            warn.append(f"exclude pattern '{pat}' matched nothing, so it left nothing out (capital letters and spaces count)")
     return hits
 
 def git(d, *args, env=None):

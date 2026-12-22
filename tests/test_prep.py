@@ -386,6 +386,23 @@ class Prep(unittest.TestCase):
                 r = run("export", self.src, self.d / f"out{i}", "--config", self.cfg)
                 self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
+    def test_exclude_pattern_that_left_nothing_out_gives_a_warning(self):
+        for folder in ("private", "node_modules/Private"):  # the second one is already out: it does not make "Private" useful
+            (self.src / folder).mkdir(parents=True); (self.src / folder / "n.txt").write_text("x\n")
+        for i, pattern in enumerate(("Private", "privte", "private ", "!private")):
+            with self.subTest(pattern):
+                self.cfg.write_text(json.dumps({"exclude": ["node_modules", pattern]}))
+                for args in (("scan", self.src), ("export", self.src, self.d / f"out{i}")):
+                    r = run(*args, "--config", self.cfg)
+                    self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn(f"'{pattern}' matched nothing", r.stderr)
+
+    def test_useful_and_built_in_patterns_give_no_warning(self):
+        (self.src / "private").mkdir(); (self.src / "private" / "n.txt").write_text("x\n")
+        self.cfg.write_text(json.dumps({"exclude": ["private/", "node_modules", "*.log"]}))
+        example = Path(__file__).resolve().parent.parent / "examples" / "prep.example.json"
+        for cfg in (self.cfg, example):
+            self.assertNotIn("matched nothing", run("scan", self.src, "--config", cfg).stderr)
+
 
 class RetinaAssets(unittest.TestCase):
     def test_retina_file_names_are_not_e_mail_addresses(self):
