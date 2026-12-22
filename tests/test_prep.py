@@ -328,6 +328,15 @@ class Prep(unittest.TestCase):
         self.assertIn("only looked for", run("scan", self.src, "--config", self.cfg).stderr)
 
 
+    def test_export_names_files_that_were_copied_but_not_committed(self):
+        (self.src / "build").mkdir(); (self.src / "build" / "keep.js").write_text("1\n"); (self.src / "a\u00f1o.txt").write_text("x\n")
+        (self.src / ".gitignore").write_text("build/\na*o.txt\n")
+        r = run("export", self.src, self.d / "out", "--config", self.cfg)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("copied but not committed", r.stderr); self.assertIn("build/", r.stderr); self.assertIn("a\u00f1o.txt", r.stderr)
+        self.assertNotIn("main.py", r.stderr)
+
+
 class RetinaAssets(unittest.TestCase):
     def test_retina_file_names_are_not_e_mail_addresses(self):
         d = Path(tempfile.mkdtemp())

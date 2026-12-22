@@ -112,7 +112,7 @@ def scan(root, c, warn=None):
     return hits
 
 def git(d, *args, env=None):
-    return subprocess.run(["git", "-C", str(d), *args], capture_output=True, text=True, check=True, env=env).stdout
+    return subprocess.run(["git", "-C", str(d), *args], capture_output=True, encoding="utf-8", errors="replace", check=True, env=env).stdout
 
 def require_dir(path):
     if not Path(path).is_dir():
@@ -142,6 +142,8 @@ def export(src, dest, c):
     env = {**os.environ, **ident}
     git(dest, "init", "-q", "-b", "main", env=env)
     git(dest, "add", "-A", env=env)
+    for name in git(dest, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory", env=env).split("\0")[:-1]:
+        print(f"warning: copied but not committed, because a Git ignore rule covers it: {name}", file=sys.stderr)
     git(dest, "commit", "-q", "-m", c["commit_message"], env=env)
     if shutil.which("gitleaks"):
         r = subprocess.run(["gitleaks", "git", "--no-banner", str(dest)], capture_output=True, text=True)
