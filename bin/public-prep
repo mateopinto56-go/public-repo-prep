@@ -2,12 +2,14 @@
 """public-prep: turn a private working tree into a clean public repository with a brand new history.
 
   public-prep scan DIR [--config prep.json]
-      Report (text files only; binaries are skipped with a warning) forbidden terms, personal absolute paths, foreign e-mail addresses and secret-looking strings.
+      Report (text files only; binaries are skipped with a warning) forbidden terms, personal absolute paths, foreign e-mail addresses and four kinds of secret
+      (AWS access key IDs, GitHub tokens, long sk- API keys, private key blocks). Skips .git, .env and the excluded globs.
   public-prep export SRC DEST [--config prep.json]
       Scan SRC; if it is clean, copy it to DEST (always skipping .git and .env, plus the excluded globs) and create ONE
-      commit with the configured author/committer and no trailers. If the scan finds anything it stops and creates nothing.
+      commit with the configured author/committer and message. If the scan finds anything it stops and creates nothing.
+      Each glob is compared with one file or folder name, not with a path. Global git hooks and ignore rules still apply.
   public-prep audit-history DIR [--config prep.json]
-      Check every commit: author and committer equal the configured identity, no coauthor or other trailers,
+      Check every commit on local branches and tags: author and committer equal the configured identity, no coauthor or other trailers,
       no forbidden terms in messages.
 Config (JSON): see examples/prep.example.json. Nothing is ever pushed.
 """

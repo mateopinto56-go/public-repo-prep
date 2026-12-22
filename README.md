@@ -4,9 +4,9 @@ English | [Español](README.es.md)
 
 Prepare a private working tree for publication. `public-prep` scans for things that should not go public, then exports a copy with a brand new one-commit history under the identity you configure. It never pushes.
 
-- `scan`: forbidden terms (your list), personal absolute paths, e-mail addresses not on an allow list, secret-looking strings, and symlinks (rejected). It reads **text files only**: UTF-8 and UTF-16 with a byte order mark. Binaries and text with null bytes, such as UTF-32, get a warning, so check them yourself. Any other file that is not valid UTF-8 is read as Windows-1252, also with a warning, because the scan can miss what it says in another encoding; a file that really is Windows-1252 or Latin-1 gets the warning too, and the exit code does not change. Encodings that use only ASCII bytes, such as ISO-2022-JP or UTF-7, give no warning. A file or folder that cannot be read counts as a problem, and so does anything that is not a regular file or folder, such as a named pipe.
-- `export`: scan the source, refuse (creating nothing) if anything is found, otherwise copy, create a single commit (no trailers) and run `gitleaks` if it is installed. `.git` and `.env` are never copied; your own `exclude` list replaces the other defaults. Variants such as `.env.local` are copied unless you exclude them.
-- `audit-history`: every commit must carry the configured author and committer, with no coauthor lines or other trailers.
+- `scan`: forbidden terms (your list), personal absolute paths, e-mail addresses not on an allow list, symlinks (rejected), and four kinds of secret: AWS access key IDs, GitHub tokens, long API keys that start with `sk-`, and private key blocks. It does not detect other secrets, such as passwords or Slack tokens. It skips what `export` leaves out (`.git`, `.env` and your `exclude` list), so `clean` says nothing about those. It reads **text files only**: UTF-8 and UTF-16 with a byte order mark. Binaries and text with null bytes, such as UTF-32, get a warning, so check them yourself. Any other file that is not valid UTF-8 is read as Windows-1252, also with a warning, because the scan can miss what it says in another encoding; a file that really is Windows-1252 or Latin-1 gets the warning too, and the exit code does not change. Encodings that use only ASCII bytes, such as ISO-2022-JP or UTF-7, give no warning. A file or folder that cannot be read counts as a problem, and so does anything that is not a regular file or folder, such as a named pipe.
+- `export`: scan the source, refuse (creating nothing) if the scan finds anything, otherwise copy, create a single commit with your `commit_message` and run `gitleaks` if it is installed. If `gitleaks` finds something, the command fails but the copy stays there: do not publish it. Your global Git hooks and ignore rules still apply: a hook can add trailers to the message, and a file that `.gitignore` covers is copied but not committed. `.git` and `.env` are never copied; your own `exclude` list replaces the other defaults. Each pattern is compared with one file or folder name, not with a path: `private` excludes that folder, `private/` excludes nothing. Variants such as `.env.local` are copied unless you exclude them.
+- `audit-history`: every commit on local branches and tags must carry the configured author and committer, with no coauthor lines or other trailers.
 
 ## Install
 
@@ -14,7 +14,7 @@ Prepare a private working tree for publication. `public-prep` scans for things t
 git clone https://github.com/mateopinto56-go/public-repo-prep.git && cd public-repo-prep && chmod +x bin/public-prep
 ```
 
-Python 3.8+ and git. Optional: [gitleaks](https://github.com/gitleaks/gitleaks) 8.19.1 or newer.
+Python 3.8+ and git 2.28 or newer. Optional: [gitleaks](https://github.com/gitleaks/gitleaks) 8.19.1 or newer.
 
 ## Example
 
