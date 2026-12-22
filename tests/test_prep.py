@@ -457,6 +457,43 @@ class Prep(unittest.TestCase):
         r = subprocess.run([sys.executable, str(BIN), "audit-history", str(dest), "--config", str(self.cfg)], capture_output=True, text=True, env=env)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
+    def test_accents_match_in_both_unicode_forms(self):
+        nfc, nfd = "Garc\u00eda", "Garci\u0301a"
+        for term, text in ((nfc, nfd), (nfd, nfc), (nfc, nfd.upper())):
+            self.cfg.write_text(json.dumps({"forbidden_terms": [term]}))
+            for name, body in (("notes.txt", f"client {text}\n"), (f"{text}.txt", "x\n")):
+                with self.subTest(term=ascii(term), name=ascii(name)):
+                    p = self.src / name; p.write_text(body, encoding="utf-8")
+                    dest = self.d / "out"
+                    r = run("export", self.src, dest, "--config", self.cfg)
+                    self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("forbidden term", r.stdout); self.assertFalse(dest.exists())
+                    p.unlink()
+
+    def test_exclude_matches_in_both_unicode_forms(self):
+        nfc, nfd = "Informaci\u00f3n", "Informacio\u0301n"
+        for i, (pattern, folder) in enumerate(((nfc, nfd), (nfd, nfc))):
+            with self.subTest(ascii(pattern)):
+                p = self.src / folder; p.mkdir(); (p / "n.txt").write_text("mail bob@corp.test\n")
+                self.cfg.write_text(json.dumps({"exclude": [pattern]}))
+                dest = self.d / f"out{i}"
+                r = run("export", self.src, dest, "--config", self.cfg)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertNotIn("matched nothing", r.stderr)
+                self.assertEqual([x.name for x in dest.iterdir() if x.name != ".git"], ["main.py"])
+                shutil.rmtree(p)
+
+    def test_forbidden_terms_match_text_copied_from_a_document(self):
+        self.cfg.write_text(json.dumps({"forbidden_terms": ["Acme Office", "Stra\u00dfe"]}))
+        for text in ("Acme\u00a0Office", "Acme O\ufb03ce", "Acme  Of\u00adfice", "Ac\u200bme Office", "STRASSE"):
+            with self.subTest(ascii(text)):
+                (self.src / "notes.txt").write_text(text + "\n", encoding="utf-8")
+                self.assertEqual(run("scan", self.src, "--config", self.cfg).returncode, 1)
+
+    def test_audit_matches_terms_in_both_unicode_forms(self):
+        repo, g = self.make_history(); g("Jane Doe", "commit", "-q", "--allow-empty", "-m", "for Garci\u0301a")
+        self.cfg.write_text(json.dumps({**json.loads(self.cfg.read_text()), "forbidden_terms": ["Garc\u00eda"]}))
+        r = run("audit-history", repo, "--config", self.cfg)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("forbidden term", r.stdout)
+
 
 class RetinaAssets(unittest.TestCase):
     def test_retina_file_names_are_not_e_mail_addresses(self):
