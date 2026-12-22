@@ -333,6 +333,12 @@ class Prep(unittest.TestCase):
             for line in (one, two, two.upper()):
                 r = self.scan_line(line, cfg); self.assertEqual(r.returncode, 0, ascii(line) + r.stdout)
 
+    def test_a_longer_address_in_a_file_name_is_not_the_allowed_one(self):
+        for name, n in (("jane@example.company.txt", 1), ("jos\u00e9@corp.test.txt", 1), ("jane@example.com.txt", 0), ("jane@example.com-notes.txt", 0), ("jane@example.com_1.txt", 0)):
+            with self.subTest(name):
+                f = self.src / name; f.write_text("x\n"); r = run("scan", self.src, "--config", self.cfg); f.unlink()
+                self.assertEqual(r.returncode, 0, r.stdout); self.assertEqual(r.stderr.count("e-mail address in file name"), n, r.stderr)
+
     def test_placeholders_and_similar_names_are_not_secrets(self):
         (self.src / "main.py").write_text("\n".join(["sk" + "_test_" + "a1B2" * 6, "ta" + "sk" + "_live_" + "a1B2" * 6, "sk" + "_live_...", "xo" + "xb-your-bot-token-goes-here-please"]) + "\n")
         r = run("scan", self.src, "--config", self.cfg)
