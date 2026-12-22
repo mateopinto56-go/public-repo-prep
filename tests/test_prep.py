@@ -371,6 +371,15 @@ class Prep(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn(f"the copy was left at {dest}", r.stderr); self.assertTrue((dest / "main.py").exists())
 
 
+    def test_export_explains_a_commit_that_git_refuses(self):
+        (self.d / "empty").mkdir(); (self.src / ".gitignore").write_text("*\n")
+        for name in ("empty", "src"):  # no files at all; all of them ignored
+            with self.subTest(name):
+                r = run("export", self.d / name, self.d / ("out-" + name), "--config", self.cfg)
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertNotIn("Traceback", r.stderr)
+                self.assertIn("git commit failed: ", r.stderr); self.assertIn("the copy was left at", r.stderr)
+
+
 class RetinaAssets(unittest.TestCase):
     def test_retina_file_names_are_not_e_mail_addresses(self):
         d = Path(tempfile.mkdtemp())

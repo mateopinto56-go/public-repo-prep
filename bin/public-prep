@@ -123,6 +123,13 @@ def require_dir(path):
         print(f"public-prep: cannot read directory: {path}", file=sys.stderr)
         sys.exit(2)
 
+def commit_all(dest, message, env):
+    git(dest, "init", "-q", "-b", "main", env=env)
+    git(dest, "add", "-A", env=env)
+    for name in git(dest, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory", env=env).split("\0")[:-1]:
+        print(f"warning: copied but not committed, because a Git ignore rule covers it: {name}", file=sys.stderr)
+    git(dest, "commit", "-q", "-m", message, env=env)
+
 def export(src, dest, c):
     src, dest = Path(src), Path(dest)
     require_dir(src)
@@ -141,12 +148,11 @@ def export(src, dest, c):
     ident = {"GIT_AUTHOR_NAME": c["author_name"], "GIT_AUTHOR_EMAIL": c["author_email"],
              "GIT_COMMITTER_NAME": c["author_name"], "GIT_COMMITTER_EMAIL": c["author_email"]}
     env = {**os.environ, **ident}
-    git(dest, "init", "-q", "-b", "main", env=env)
-    git(dest, "add", "-A", env=env)
-    for name in git(dest, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory", env=env).split("\0")[:-1]:
-        print(f"warning: copied but not committed, because a Git ignore rule covers it: {name}", file=sys.stderr)
-    git(dest, "commit", "-q", "-m", c["commit_message"], env=env)
     kept = f"the copy was left at {dest}: do not publish it as it is"
+    try:
+        commit_all(dest, c["commit_message"], env)
+    except subprocess.CalledProcessError as e:
+        sys.exit(f"git {e.cmd[3]} failed: {(e.stdout + e.stderr).strip()}\n{kept}")
     bad = audit_history(dest, c)
     if bad:
         for h in bad: print("%s %s" % h)
