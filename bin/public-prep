@@ -65,6 +65,8 @@ def scan(root, c, warn=None):
             continue
         if p.is_symlink():
             hits.append((str(rel), 0, "symlink (not allowed: it could point outside the project)")); continue
+        for term, rx in terms:
+            if rx.search(p.name): hits.append((str(rel), 0, f"forbidden term '{term}' in file name"))
         if not p.is_file():
             continue
         try:

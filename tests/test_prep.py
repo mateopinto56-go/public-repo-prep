@@ -175,6 +175,11 @@ class Prep(unittest.TestCase):
         r = run("audit-history", repo, "--config", self.cfg)
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("trailer", r.stdout)
 
+    def test_scan_finds_forbidden_term_in_a_file_name(self):
+        (self.src / "acme-corp-notes.md").write_text("hello\n")
+        r = run("scan", self.src, "--config", self.cfg)
+        self.assertEqual(r.returncode, 1, r.stdout); self.assertIn("file name", r.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
