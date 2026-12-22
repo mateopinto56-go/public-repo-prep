@@ -180,6 +180,13 @@ class Prep(unittest.TestCase):
         r = run("scan", self.src, "--config", self.cfg)
         self.assertEqual(r.returncode, 1, r.stdout); self.assertIn("file name", r.stdout)
 
+    def test_scan_finds_newer_token_shapes(self):
+        samples = ["github" + "_pat_" + "A1" * 20, "gh" + "o_" + "a1B2" * 9, "sk" + "-proj-" + "Ab3_" * 12]
+        for token in samples:
+            (self.src / "main.py").write_text("key = %r\n" % token)
+            r = run("scan", self.src, "--config", self.cfg)
+            self.assertEqual(r.returncode, 1, (token, r.stdout)); self.assertIn("secret-looking", r.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
