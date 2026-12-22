@@ -166,6 +166,15 @@ class Prep(unittest.TestCase):
         r = run("audit-history", repo, "--config", self.cfg)
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
 
+    def test_audit_history_reports_trailer_without_email(self):
+        repo = self.d / "repo"; repo.mkdir()
+        def g(*a):
+            subprocess.run(["git", "-C", str(repo), "-c", "user.name=Jane Doe", "-c", "user.email=jane@example.com", *a], check=True, capture_output=True)
+        g("init", "-q", "-b", "main")
+        g("commit", "-q", "--allow-empty", "-m", "one", "-m", "Reviewed-by: Bob Smith")
+        r = run("audit-history", repo, "--config", self.cfg)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("trailer", r.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
