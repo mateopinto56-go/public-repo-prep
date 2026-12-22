@@ -559,6 +559,18 @@ class Prep(unittest.TestCase):
                 r = run("scan", self.src, "--config", self.cfg)
                 self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("data.json:1:", r.stdout)
 
+    def test_a_url_that_ends_in_users_is_not_a_windows_path(self):
+        for text in ('return "redirect:/users/" + id', "http://users/v1/list", "https://users/", "route:/users/:id", '"GET:/users/"'):
+            with self.subTest(text):
+                (self.src / "routes.js").write_text(text + "\n")
+                r = run("scan", self.src, "--config", self.cfg)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn("clean", r.stdout)
+        for text in ("C:" + "/Users/bob/x", '"c:' + '//users/bob"'):
+            with self.subTest(text):
+                (self.src / "routes.js").write_text(text + "\n")
+                r = run("scan", self.src, "--config", self.cfg)
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("personal absolute path", r.stdout)
+
     def test_a_repository_inside_the_source_gives_a_warning(self):
         inner = self.src / "vendor" / "lib"; inner.mkdir(parents=True); (inner / ".git").write_text("gitdir: ../../.git/modules/lib\n"); (inner / "a.py").write_text("1\n")
         (self.src / ".git").mkdir()
