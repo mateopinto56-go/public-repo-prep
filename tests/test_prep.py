@@ -559,6 +559,24 @@ class Prep(unittest.TestCase):
                 r = run("scan", self.src, "--config", self.cfg)
                 self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("data.json:1:", r.stdout)
 
+    def test_a_repository_inside_the_source_gives_a_warning(self):
+        inner = self.src / "vendor" / "lib"; inner.mkdir(parents=True); (inner / ".git").write_text("gitdir: ../../.git/modules/lib\n"); (inner / "a.py").write_text("1\n")
+        (self.src / ".git").mkdir()
+        for args in (("scan", self.src), ("export", self.src, self.d / "out")):
+            r = run(*args, "--config", self.cfg)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn("another repository or a submodule, and export copies its files: " + str(Path("vendor/lib")), r.stderr)
+            self.assertEqual(r.stderr.count("another repository"), 1)
+
+    def test_export_names_committed_files_that_the_source_ignores(self):
+        repo = self.d / "mono"; app = repo / "app"; (app / "drafts").mkdir(parents=True)
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        (repo / ".gitignore").write_text("notes.txt\n"); (repo / ".git" / "info").mkdir(exist_ok=True); (repo / ".git" / "info" / "exclude").write_text("drafts/\n")
+        for f in ("notes.txt", "drafts/a.txt", "main.py"): (app / f).write_text("x\n")
+        r = run("export", app, self.d / "out", "--config", self.cfg)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        for name in ("notes.txt", "drafts/"): self.assertIn(f"committed, although the source repository ignores it: {name}", r.stderr)
+        self.assertNotIn("main.py", r.stderr)
+
 
 class RetinaAssets(unittest.TestCase):
     def test_retina_file_names_are_not_e_mail_addresses(self):
