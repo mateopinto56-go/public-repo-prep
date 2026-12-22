@@ -106,6 +106,9 @@ def scan(root, c, warn=None):
         out = [pat for pat in c["exclude"] if excluded(p.name, [pat])]
         used.update(out)
         if out: continue
+        for pat in c["exclude"] if warn is not None else ():
+            if fnmatch.fnmatchcase(fold(p.name), fold(pat)) and not (pat == ".env" and p.is_file()):  # a file has its own warning below
+                warn.append(f"not left out, because its capital letters differ from exclude pattern '{pat}': {rel}")
         if p.is_symlink():
             hits.append((str(rel), 0, "symlink (not allowed: it could point outside the project)")); continue
         for term, folded in terms:

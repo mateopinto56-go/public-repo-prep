@@ -494,6 +494,14 @@ class Prep(unittest.TestCase):
         r = run("audit-history", repo, "--config", self.cfg)
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("forbidden term", r.stdout)
 
+    def test_name_that_differs_from_a_pattern_only_in_capitals_gives_a_warning(self):
+        for folder in ("docs/private", "Private"):  # the first one makes the pattern useful
+            (self.src / folder).mkdir(parents=True); (self.src / folder / "n.txt").write_text("x\n")
+        self.cfg.write_text(json.dumps({"exclude": ["private"]}))
+        for args in (("scan", self.src), ("export", self.src, self.d / "out")):
+            r = run(*args, "--config", self.cfg)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn("differ from exclude pattern 'private': Private", r.stderr)
+
 
 class RetinaAssets(unittest.TestCase):
     def test_retina_file_names_are_not_e_mail_addresses(self):
