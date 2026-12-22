@@ -55,6 +55,14 @@ def excluded(rel, patterns):
     parts = Path(rel).parts
     return any(fnmatch.fnmatch(p, pat) for p in parts for pat in patterns)
 
+def read_text(p):
+    """Text of a file in UTF-8, UTF-16 with a byte order mark or a one-byte Windows/Latin encoding; None for a binary."""
+    data = p.read_bytes()
+    try:
+        return data.decode("utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8")
+    except UnicodeDecodeError:
+        return None if b"\0" in data else data.decode("cp1252", "replace")
+
 def scan(root, c, warn=None):
     root = Path(root)
     terms = [(t, re.compile(re.escape(t), re.I)) for t in c["forbidden_terms"]]
@@ -68,13 +76,19 @@ def scan(root, c, warn=None):
             hits.append((str(rel), 0, "symlink (not allowed: it could point outside the project)")); continue
         for term, rx in terms:
             if rx.search(p.name): hits.append((str(rel), 0, f"forbidden term '{term}' in file name"))
+        if p.is_dir() and not os.access(p, os.R_OK | os.X_OK):
+            hits.append((str(rel), 0, "folder cannot be read, so its contents were not checked"))
         if not p.is_file():
             continue
         try:
-            text = p.read_text()
-        except (UnicodeDecodeError, OSError):
+            text = read_text(p)
+        except OSError:
+            hits.append((str(rel), 0, "file cannot be read, so it was not checked")); continue
+        if text is None:
             if warn is not None: warn.append(str(rel))
             continue
+        # UTF-32, or UTF-16 without a byte order mark: the patterns below may miss what it says
+        if "\0" in text and warn is not None: warn.append(str(rel))
         for n, line in enumerate(text.splitlines(), 1):
             for term, rx in terms:
                 if rx.search(line): hits.append((str(rel), n, f"forbidden term '{term}'"))
@@ -91,6 +105,9 @@ def require_dir(path):
     if not Path(path).is_dir():
         print(f"public-prep: not a directory: {path}", file=sys.stderr)
         sys.exit(2)
+    if not os.access(path, os.R_OK | os.X_OK):
+        print(f"public-prep: cannot read directory: {path}", file=sys.stderr)
+        sys.exit(2)
 
 def export(src, dest, c):
     src, dest = Path(src), Path(dest)
@@ -102,7 +119,7 @@ def export(src, dest, c):
         sys.exit("DEST must be empty or not exist")
     warn = []
     hits = scan(src, c, warn)  # scan the source first: nothing is created at DEST when something is found
-    for f in warn: print(f"warning: not analyzed (binary or unreadable): {f}", file=sys.stderr)
+    for f in warn: print(f"warning: not analyzed (binary): {f}", file=sys.stderr)
     if hits:
         for h in hits: print("%s:%d: %s" % h)
         sys.exit(f"{len(hits)} problem(s) found; fix them in the source and export again")
@@ -159,7 +176,7 @@ def main():
         require_dir(a.paths[0])
         warn = []
         hits = scan(a.paths[0], c, warn)
-        for f in warn: print(f"warning: not analyzed (binary or unreadable): {f}", file=sys.stderr)
+        for f in warn: print(f"warning: not analyzed (binary): {f}", file=sys.stderr)
         for h in hits: print("%s:%d: %s" % h)
         print("clean" if not hits else f"{len(hits)} problem(s)")
         return 1 if hits else 0
