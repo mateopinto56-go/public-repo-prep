@@ -482,6 +482,16 @@ class Prep(unittest.TestCase):
         r = run("audit-history", repo, "--config", self.cfg)
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("author/committer differs", r.stdout)
 
+    def test_audit_history_reads_the_commits_of_git_notes(self):
+        repo, g = self.make_history()
+        g("Jane Doe", "notes", "add", "-m", "note"); self.assertEqual(run("audit-history", repo, "--config", self.cfg).returncode, 0)
+        g("Other", "notes", "--ref", "team/review", "add", "-m", "note")
+        r = run("audit-history", repo, "--config", self.cfg); self.assertEqual(r.returncode, 1, r.stdout); self.assertIn("author/committer differs", r.stdout)
+
+    def test_audit_history_leaves_a_stash_alone(self):
+        repo, g = self.make_history(); (repo / "a").write_text("x"); g("Jane Doe", "add", "a"); g("Other", "stash")  # never pushed
+        r = run("audit-history", repo, "--config", self.cfg); self.assertEqual(r.returncode, 0, r.stdout)
+
     def test_audit_finds_a_coauthor_line_used_as_the_subject(self):
         repo, g = self.make_history()
         for ok in ("docs: how to write co-authored-by lines", "sort-by: accept a list", "ask jane@example.com"): g("Jane Doe", "commit", "-q", "--allow-empty", "-m", ok)
