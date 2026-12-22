@@ -482,6 +482,14 @@ class Prep(unittest.TestCase):
         r = run("audit-history", repo, "--config", self.cfg)
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("author/committer differs", r.stdout)
 
+    def test_audit_finds_a_coauthor_line_used_as_the_subject(self):
+        repo, g = self.make_history()
+        for ok in ("docs: how to write co-authored-by lines", "sort-by: accept a list", "ask jane@example.com"): g("Jane Doe", "commit", "-q", "--allow-empty", "-m", ok)
+        r = run("audit-history", repo, "--config", self.cfg); self.assertEqual(r.returncode, 0, r.stdout)
+        for n, bad in enumerate(("Co-" + "authored-by: X <x@corp.test>", "signed-off-by : X <x@corp.test>"), 1):
+            g("Jane Doe", "commit", "-q", "--allow-empty", "-m", bad)
+            r = run("audit-history", repo, "--config", self.cfg); self.assertEqual(r.returncode, 1, bad); self.assertEqual(r.stdout.count("co-author line"), n, r.stdout)
+
     def test_audit_history_reads_annotated_tags(self):
         repo, g = self.make_history()
         g("Jane Doe", "tag", "light"); g("Jane Doe", "tag", "-a", "good", "-m", "release")
