@@ -26,7 +26,7 @@ DEFAULTS = {
     "allowed_emails": [],
     "commit_message": "Initial release",
 }
-PATH_RE = re.compile(r"(/Us[e]rs/[A-Za-z0-9._-]+|/home/[A-Za-z0-9._-]+|/Vol[u]mes/[A-Za-z0-9._ -]+|[A-Za-z]:[\\/]+Users[\\/])")
+PATH_RE = re.compile(r"(/Us[e]rs/[A-Za-z0-9._-]+|/home/[A-Za-z0-9._-]+|/Vol[u]mes/[A-Za-z0-9._ -]+|[A-Za-z]:[\\/]+[Uu]sers[\\/])")
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 RETINA_RE = re.compile(r"@\d+(\.\d+)?x\.(png|jpe?g|gif|webp|avif|svg)$", re.I)  # logo@2x.png is a file, not an address
 ASSET_RE = re.compile(r"@[\w-]+(\.\d+x)?\.(png|jpe?g|gif|webp|avif|svg)$", re.I)  # icon@dark.svg

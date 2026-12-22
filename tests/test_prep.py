@@ -553,7 +553,7 @@ class Prep(unittest.TestCase):
         self.cfg.write_text(json.dumps({"forbidden_terms": ["Garc\u00eda"]}))
         home = "/ho" + "me/someone"
         for text in ('{"name": "Garc\\u00eda"}', '{"name": "Garci\\u0301a"}', "Garc\\xeda", "Garc&iacute;a", "Garc&#237;a", "?q=Garc%C3%ADa",
-                     '"C:' + '\\\\Users\\\\bob"', "C:" + "/Users/bob", home.replace("/", "\\/"), home.replace("/", "%2F")):
+                     '"C:' + '\\\\Users\\\\bob"', "C:" + "/Users/bob", "c:" + "\\\\users\\\\bob", home.replace("/", "\\/"), home.replace("/", "%2F")):
             with self.subTest(text):
                 (self.src / "data.json").write_text(text + "\n")
                 r = run("scan", self.src, "--config", self.cfg)
