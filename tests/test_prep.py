@@ -119,6 +119,17 @@ class Prep(unittest.TestCase):
         self.assertTrue((dest / "main.py").exists())
         self.assertFalse((dest / ".git" / "old-history-marker").exists())
 
+    def test_export_never_copies_env_file_with_custom_exclude(self):
+        self.cfg.write_text(json.dumps({"exclude": ["dist"]}))
+        (self.src / "app").mkdir()
+        for d in (self.src, self.src / "app"):
+            (d / ".env").write_text("DB_PASSWORD=synthetic-value\n")
+        dest = self.d / "out_env"
+        r = run("export", self.src, dest, "--config", self.cfg)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue((dest / "main.py").exists())
+        self.assertEqual([p for p in dest.rglob(".env")], [])
+
     def test_audit_detects_foreign_author_and_trailer(self):
         r = self.d / "repo"; r.mkdir()
         g = lambda *a: subprocess.run(["git", "-C", str(r), *a], check=True, capture_output=True)
@@ -154,6 +165,53 @@ class Prep(unittest.TestCase):
         g("-c", "user.name=Jane Doe", "-c", "user.email=jane@example.com", "commit", "-qm", "fix: use admin@example.com as the key")
         out = run("audit-history", r, "--config", self.cfg)
         self.assertEqual(out.returncode, 0); self.assertIn("clean", out.stdout)
+    def test_audit_history_checks_other_branches(self):
+        repo = self.d / "repo"; repo.mkdir()
+        def g(name, *a):
+            subprocess.run(["git", "-C", str(repo), "-c", f"user.name={name}", "-c", "user.email=jane@example.com", *a], check=True, capture_output=True)
+        g("Jane Doe", "init", "-q", "-b", "main")
+        g("Jane Doe", "commit", "-q", "--allow-empty", "-m", "one")
+        g("Jane Doe", "switch", "-q", "-c", "side")
+        g("Someone Else", "commit", "-q", "--allow-empty", "-m", "two")
+        g("Jane Doe", "switch", "-q", "main")
+        r = run("audit-history", repo, "--config", self.cfg)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
+    def test_audit_history_reports_trailer_without_email(self):
+        repo = self.d / "repo"; repo.mkdir()
+        def g(*a):
+            subprocess.run(["git", "-C", str(repo), "-c", "user.name=Jane Doe", "-c", "user.email=jane@example.com", *a], check=True, capture_output=True)
+        g("init", "-q", "-b", "main")
+        g("commit", "-q", "--allow-empty", "-m", "one", "-m", "Reviewed-by: Bob Smith")
+        r = run("audit-history", repo, "--config", self.cfg)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("trailer", r.stdout)
+
+    def test_scan_finds_forbidden_term_in_a_file_name(self):
+        (self.src / "acme-corp-notes.md").write_text("hello\n")
+        r = run("scan", self.src, "--config", self.cfg)
+        self.assertEqual(r.returncode, 1, r.stdout); self.assertIn("file name", r.stdout)
+
+    def test_scan_finds_newer_token_shapes(self):
+        samples = ["github" + "_pat_" + "A1" * 20, "gh" + "o_" + "a1B2" * 9, "sk" + "-proj-" + "Ab3_" * 12]
+        for token in samples:
+            (self.src / "main.py").write_text("key = %r\n" % token)
+            r = run("scan", self.src, "--config", self.cfg)
+            self.assertEqual(r.returncode, 1, (token, r.stdout)); self.assertIn("secret-looking", r.stdout)
+
+    def test_export_refuses_destination_inside_source(self):
+        dest = self.src / "out"; dest.mkdir()
+        r = run("export", self.src, dest, "--config", self.cfg)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertEqual(list(dest.iterdir()), [])
+
+
+class RetinaAssets(unittest.TestCase):
+    def test_retina_file_names_are_not_e_mail_addresses(self):
+        d = Path(tempfile.mkdtemp())
+        (d / "index.html").write_text('<img src="logo' + '@2x.png" srcset="hero' + '@1.5x.webp 2x">\n')
+        r = subprocess.run([sys.executable, str(Path(__file__).resolve().parent.parent / "bin" / "public-prep"), "scan", str(d)], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

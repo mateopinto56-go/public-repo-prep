@@ -4,7 +4,7 @@
   public-prep scan DIR [--config prep.json]
       Report (text files only; binaries are skipped with a warning) forbidden terms, personal absolute paths, foreign e-mail addresses and secret-looking strings.
   public-prep export SRC DEST [--config prep.json]
-      Scan SRC; if it is clean, copy it to DEST (skipping .git, node_modules and the excluded globs) and create ONE
+      Scan SRC; if it is clean, copy it to DEST (always skipping .git and .env, plus the excluded globs) and create ONE
       commit with the configured author/committer and no trailers. If the scan finds anything it stops and creates nothing.
   public-prep audit-history DIR [--config prep.json]
       Check every commit: author and committer equal the configured identity, no coauthor or other trailers,
@@ -24,7 +24,8 @@ DEFAULTS = {
 }
 PATH_RE = re.compile(r"(/Us[e]rs/[A-Za-z0-9._-]+|/home/[A-Za-z0-9._-]+|/Vol[u]mes/[A-Za-z0-9._ -]+|[A-Za-z]:\\Users\\)")
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
-SECRET_RE = re.compile(r"(AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}|sk-[A-Za-z0-9]{32,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)")
+RETINA_RE = re.compile(r"@\d+(\.\d+)?x\.(png|jpe?g|gif|webp|avif|svg)$", re.I)  # logo@2x.png is a file, not an address
+SECRET_RE = re.compile(r"(AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}|sk-(?:proj|ant)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)")
 
 def load(cfg):
     c = dict(DEFAULTS)
@@ -47,7 +48,7 @@ def load(cfg):
             if isinstance(default, str) and not isinstance(v, str):
                 bad(f"'{k}' must be a string")
         c.update(data)
-    c["exclude"] = [".git", *[e for e in c["exclude"] if e != ".git"]]  # a custom list must never export the old history
+    c["exclude"] = [".git", ".env", *c["exclude"]]  # a custom list must never export the old history or the secrets file
     return c
 
 def excluded(rel, patterns):
@@ -65,6 +66,8 @@ def scan(root, c, warn=None):
             continue
         if p.is_symlink():
             hits.append((str(rel), 0, "symlink (not allowed: it could point outside the project)")); continue
+        for term, rx in terms:
+            if rx.search(p.name): hits.append((str(rel), 0, f"forbidden term '{term}' in file name"))
         if not p.is_file():
             continue
         try:
@@ -77,7 +80,7 @@ def scan(root, c, warn=None):
                 if rx.search(line): hits.append((str(rel), n, f"forbidden term '{term}'"))
             if PATH_RE.search(line): hits.append((str(rel), n, "personal absolute path"))
             for e in EMAIL_RE.findall(line):
-                if e.lower() not in allowed: hits.append((str(rel), n, "e-mail address not on the allow list"))
+                if e.lower() not in allowed and not RETINA_RE.search(e): hits.append((str(rel), n, "e-mail address not on the allow list"))
             if SECRET_RE.search(line): hits.append((str(rel), n, "secret-looking string"))
     return hits
 
@@ -92,6 +95,9 @@ def require_dir(path):
 def export(src, dest, c):
     src, dest = Path(src), Path(dest)
     require_dir(src)
+    if src.resolve() == dest.resolve() or src.resolve() in dest.resolve().parents:
+        print("public-prep: DEST must be outside SRC", file=sys.stderr)
+        sys.exit(2)
     if dest.exists() and any(dest.iterdir()):
         sys.exit("DEST must be empty or not exist")
     warn = []
@@ -127,13 +133,13 @@ def audit_history(d, c):
     require_history(d)
     terms = [t.lower() for t in c["forbidden_terms"]]
     bad = []
-    for line in git(d, "log", "-z", "--format=%H%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%B").split("\x00"):
+    for line in git(d, "log", "--branches", "--tags", "HEAD", "-z", "--format=%H%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%(trailers:only)%x1f%B").split("\x00"):
         if not line.strip(): continue
-        h, an, ae, cn, ce, body = line.strip("\n").split("\x1f", 5)
+        h, an, ae, cn, ce, trailers, body = line.strip("\n").split("\x1f", 6)
         if (an, ae, cn, ce) != (c["author_name"], c["author_email"], c["author_name"], c["author_email"]):
             bad.append((h[:8], "author/committer differs from configured identity"))
         rest = "\n".join(body.splitlines()[1:])  # message body, excluding the subject line
-        if re.search(r"^[A-Za-z-]+: .+@.+$", rest, re.M) or "co-" + "authored-by" in rest.lower():
+        if trailers.strip() or re.search(r"^[A-Za-z-]+: .+@.+$", rest, re.M) or "co-" + "authored-by" in rest.lower():
             bad.append((h[:8], "trailer or co-author line in message"))
         if any(t in body.lower() for t in terms):
             bad.append((h[:8], "forbidden term in message"))
