@@ -28,6 +28,9 @@ DEFAULTS = {
 PATH_RE = re.compile(r"(/Us[e]rs/[A-Za-z0-9._-]+|/home/[A-Za-z0-9._-]+|/Vol[u]mes/[A-Za-z0-9._ -]+|[A-Za-z]:\\Users\\)")
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 RETINA_RE = re.compile(r"@\d+(\.\d+)?x\.(png|jpe?g|gif|webp|avif|svg)$", re.I)  # logo@2x.png is a file, not an address
+KINDS = "example|sample|template|dist"
+ENV_RE = re.compile(rf"\.env(rc|[._-].*)?|(?!({KINDS})\.env$).+\.env", re.I)
+ENV_SAMPLE_RE = re.compile(rf"\.env[._-](.*[._-])?({KINDS})", re.I)
 SECRET_RE = re.compile(r"(AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}|sk-(?:proj|ant)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}|\b[rs]k_live_[A-Za-z0-9]{24,}|\bxox[bp]-\d{10,13}-[A-Za-z0-9-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)")
 KNOWN = "only looked for AWS, GitHub, Stripe, Slack and sk- keys and private key blocks, not for passwords or other secrets"
 
@@ -101,6 +104,8 @@ def scan(root, c, warn=None):
         if not p.is_file():
             if not p.is_dir(): hits.append((str(rel), 0, "not a regular file or folder, so it was not checked"))
             continue
+        if warn is not None and ENV_RE.fullmatch(p.name) and not ENV_SAMPLE_RE.fullmatch(p.name):
+            warn.append(f"environment file, and export copies it (add it to exclude if it holds secrets): {rel}")
         try:
             texts, warning = read_texts(p)
         except OSError:

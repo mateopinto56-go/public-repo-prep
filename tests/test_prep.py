@@ -1,4 +1,4 @@
-import json, os, shutil, subprocess, sys, tempfile, unittest
+import json, os, re, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 BIN = Path(__file__).resolve().parent.parent / "bin" / "public-prep"
@@ -402,6 +402,18 @@ class Prep(unittest.TestCase):
         example = Path(__file__).resolve().parent.parent / "examples" / "prep.example.json"
         for cfg in (self.cfg, example):
             self.assertNotIn("matched nothing", run("scan", self.src, "--config", cfg).stderr)
+
+    def test_environment_files_are_named(self):
+        for name in (".env.local", ".env.production", "prod.env", ".envrc", ".ENV"):
+            with self.subTest(name):
+                p = self.src / name; p.write_text("DB_PASSWORD=synthetic-value\n")
+                for args in (("scan", self.src), ("export", self.src, self.d / ("out" + name))):
+                    r = run(*args, "--config", self.cfg)
+                    self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertRegex(r.stderr, "environment file.*: " + re.escape(name))
+                p.unlink()
+        for name in (".env.example", ".env.sample", "example.env", "environment.md"): (self.src / name).write_text("DB_PASSWORD=\n")
+        (self.src / ".env").write_text("DB_PASSWORD=synthetic-value\n")  # never exported
+        self.assertNotIn("environment file", run("scan", self.src, "--config", self.cfg).stderr)
 
 
 class RetinaAssets(unittest.TestCase):
