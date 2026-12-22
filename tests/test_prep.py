@@ -415,6 +415,29 @@ class Prep(unittest.TestCase):
         (self.src / ".env").write_text("DB_PASSWORD=synthetic-value\n")  # never exported
         self.assertNotIn("environment file", run("scan", self.src, "--config", self.cfg).stderr)
 
+    def make_history(self, name="Jane Doe"):
+        repo = self.d / "repo"; repo.mkdir()
+        def g(who, *a):
+            return subprocess.run(["git", "-C", str(repo), "-c", f"user.name={who}", "-c", "user.email=jane@example.com", *a], check=True, capture_output=True, text=True).stdout.strip()
+        g(name, "init", "-q", "-b", "main"); g(name, "commit", "-q", "--allow-empty", "-m", "one"); g("Jane Doe", "commit", "-q", "--allow-empty", "-m", "two")
+        return repo, g
+
+    def test_audit_history_refuses_a_shallow_clone(self):
+        repo, _ = self.make_history("Someone Else")
+        subprocess.run(["git", "clone", "-q", "--depth", "1", repo.as_uri(), str(self.d / "clone")], check=True, capture_output=True)
+        r = run("audit-history", self.d / "clone", "--config", self.cfg)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr); self.assertIn("--unshallow", r.stderr); self.assertNotIn("history clean", r.stdout)
+        subprocess.run(["git", "-C", str(self.d / "clone"), "fetch", "-q", "--unshallow"], check=True, capture_output=True)
+        r = run("audit-history", self.d / "clone", "--config", self.cfg)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("author/committer differs", r.stdout)
+
+    def test_audit_history_reads_the_commits_that_git_replace_hides(self):
+        repo, g = self.make_history("Someone Else")
+        old = g("Jane Doe", "rev-parse", "HEAD~1"); tree = g("Jane Doe", "rev-parse", "HEAD~1^{tree}")
+        g("Jane Doe", "replace", old, g("Jane Doe", "commit-tree", tree, "-m", "one"))
+        r = run("audit-history", repo, "--config", self.cfg)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("author/committer differs", r.stdout)
+
 
 class RetinaAssets(unittest.TestCase):
     def test_retina_file_names_are_not_e_mail_addresses(self):

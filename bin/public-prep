@@ -186,6 +186,10 @@ def require_history(d):
     if not ok("rev-parse", "--verify", "-q", "HEAD"):
         print(f"public-prep: repository has no commits yet: {d}", file=sys.stderr)
         sys.exit(2)
+    if git(d, "rev-parse", "--is-shallow-repository").strip() == "true":
+        print(f"public-prep: shallow clone, so part of the history is missing: {d}\n"
+              "get all of it with: git fetch --unshallow (in GitHub Actions, set fetch-depth: 0 in actions/checkout)", file=sys.stderr)
+        sys.exit(2)
 
 def audit_history(d, c):
     require_history(d)
@@ -193,7 +197,7 @@ def audit_history(d, c):
     crud = "".join(map(chr, range(33))) + ".,:;<>\"\\'"  # Git drops these from the ends of a name (the dot, only in old versions)
     name, email = c["author_name"].strip(crud), c["author_email"].strip(crud)
     bad = []
-    for line in git(d, "log", "--branches", "--tags", "--remotes", "HEAD", "-z", "--format=%H%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%(trailers:only)%x1f%B").split("\x00"):
+    for line in git(d, "--no-replace-objects", "log", "--branches", "--tags", "--remotes", "HEAD", "-z", "--format=%H%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%(trailers:only)%x1f%B").split("\x00"):
         if not line.strip(): continue
         h, an, ae, cn, ce, trailers, body = line.strip("\n").split("\x1f", 6)
         if tuple(x.strip(crud) for x in (an, ae, cn, ce)) != (name, email, name, email):
