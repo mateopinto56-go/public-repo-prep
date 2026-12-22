@@ -154,6 +154,18 @@ class Prep(unittest.TestCase):
         g("-c", "user.name=Jane Doe", "-c", "user.email=jane@example.com", "commit", "-qm", "fix: use admin@example.com as the key")
         out = run("audit-history", r, "--config", self.cfg)
         self.assertEqual(out.returncode, 0); self.assertIn("clean", out.stdout)
+    def test_audit_history_checks_other_branches(self):
+        repo = self.d / "repo"; repo.mkdir()
+        def g(name, *a):
+            subprocess.run(["git", "-C", str(repo), "-c", f"user.name={name}", "-c", "user.email=jane@example.com", *a], check=True, capture_output=True)
+        g("Jane Doe", "init", "-q", "-b", "main")
+        g("Jane Doe", "commit", "-q", "--allow-empty", "-m", "one")
+        g("Jane Doe", "switch", "-q", "-c", "side")
+        g("Someone Else", "commit", "-q", "--allow-empty", "-m", "two")
+        g("Jane Doe", "switch", "-q", "main")
+        r = run("audit-history", repo, "--config", self.cfg)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
