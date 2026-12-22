@@ -14,8 +14,9 @@
       no forbidden terms in messages. Annotated tags: the same identity and no forbidden terms.
 Config (JSON): see examples/prep.example.json. Nothing is ever pushed.
 """
-import argparse, fnmatch, json, os, re, shutil, subprocess, sys, unicodedata
+import argparse, fnmatch, html, json, os, re, shutil, subprocess, sys, unicodedata
 from pathlib import Path
+from urllib.parse import unquote
 
 DEFAULTS = {
     "author_name": "Jane Doe",
@@ -25,7 +26,7 @@ DEFAULTS = {
     "allowed_emails": [],
     "commit_message": "Initial release",
 }
-PATH_RE = re.compile(r"(/Us[e]rs/[A-Za-z0-9._-]+|/home/[A-Za-z0-9._-]+|/Vol[u]mes/[A-Za-z0-9._ -]+|[A-Za-z]:\\Users\\)")
+PATH_RE = re.compile(r"(/Us[e]rs/[A-Za-z0-9._-]+|/home/[A-Za-z0-9._-]+|/Vol[u]mes/[A-Za-z0-9._ -]+|[A-Za-z]:[\\/]+Users[\\/])")
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 RETINA_RE = re.compile(r"@\d+(\.\d+)?x\.(png|jpe?g|gif|webp|avif|svg)$", re.I)  # logo@2x.png is a file, not an address
 KINDS = "example|sample|template|dist"
@@ -84,6 +85,14 @@ def fold(s):
         s = unicodedata.normalize("NFKC", INVISIBLE.sub("", unicodedata.normalize("NFKC", s).casefold()))
     return re.sub(r"\s+", " ", s.lower())
 
+def readings(line):
+    """A line as it is and, when it has them, with its JSON, HTML or URL escapes undone."""
+    out = [line]
+    if "\\" in line: out.append(re.sub(r"\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})", lambda m: chr(int(m[1] or m[2], 16)), line).replace("\\/", "/"))
+    if "&" in line: out.append(html.unescape(line))
+    if "%" in line: out.append(unquote(line))
+    return out
+
 def excluded(rel, patterns):
     parts = Path(rel).parts
     return any(fnmatch.fnmatch(nfc(p), nfc(pat)) for p in parts for pat in patterns)
@@ -136,9 +145,10 @@ def scan(root, c, warn=None):
             hits.append((str(rel), 0, "file cannot be read, so it was not checked")); continue
         if warning and warn is not None: warn.append(f"{warning}: {rel}")
         for n, line in (x for text in texts for x in enumerate(text.splitlines(), 1)):
+            said = readings(line)
             for term, folded in terms:
-                if folded in fold(line): hits.append((str(rel), n, f"forbidden term '{term}'"))
-            if PATH_RE.search(line): hits.append((str(rel), n, "personal absolute path"))
+                if any(folded in fold(s) for s in said): hits.append((str(rel), n, f"forbidden term '{term}'"))
+            if any(map(PATH_RE.search, said)): hits.append((str(rel), n, "personal absolute path"))
             for e in EMAIL_RE.findall(line):
                 if e.lower() not in allowed and not RETINA_RE.search(e): hits.append((str(rel), n, "e-mail address not on the allow list"))
             if SECRET_RE.search(line): hits.append((str(rel), n, "secret-looking string"))

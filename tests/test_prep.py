@@ -549,6 +549,16 @@ class Prep(unittest.TestCase):
         r = run("export", self.d / "SRC", self.src / "out", "--config", self.cfg)
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr); self.assertFalse((self.src / "out").exists())
 
+    def test_escapes_do_not_hide_a_term_or_a_path(self):
+        self.cfg.write_text(json.dumps({"forbidden_terms": ["Garc\u00eda"]}))
+        home = "/ho" + "me/someone"
+        for text in ('{"name": "Garc\\u00eda"}', '{"name": "Garci\\u0301a"}', "Garc\\xeda", "Garc&iacute;a", "Garc&#237;a", "?q=Garc%C3%ADa",
+                     '"C:' + '\\\\Users\\\\bob"', "C:" + "/Users/bob", home.replace("/", "\\/"), home.replace("/", "%2F")):
+            with self.subTest(text):
+                (self.src / "data.json").write_text(text + "\n")
+                r = run("scan", self.src, "--config", self.cfg)
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("data.json:1:", r.stdout)
+
 
 class RetinaAssets(unittest.TestCase):
     def test_retina_file_names_are_not_e_mail_addresses(self):
