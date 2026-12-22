@@ -2,8 +2,8 @@
 """public-prep: turn a private working tree into a clean public repository with a brand new history.
 
   public-prep scan DIR [--config prep.json]
-      Report (text files only; binaries are skipped with a warning) forbidden terms, personal absolute paths, foreign e-mail addresses and four kinds of secret
-      (AWS access key IDs, GitHub tokens, long sk- API keys, private key blocks). Skips .git, .env and the excluded globs.
+      Report (text files only; binaries are skipped with a warning) forbidden terms, personal absolute paths, foreign e-mail addresses and six kinds of secret
+      (AWS access key IDs, GitHub tokens, long sk- API keys, Stripe live keys, Slack tokens, private key blocks). Skips .git, .env and the excluded globs.
   public-prep export SRC DEST [--config prep.json]
       Scan SRC; if it is clean, copy it to DEST (always skipping .git and .env, plus the excluded globs) and create ONE
       commit with the configured author/committer and message. If the scan finds anything it stops and creates nothing.
@@ -27,7 +27,8 @@ DEFAULTS = {
 PATH_RE = re.compile(r"(/Us[e]rs/[A-Za-z0-9._-]+|/home/[A-Za-z0-9._-]+|/Vol[u]mes/[A-Za-z0-9._ -]+|[A-Za-z]:\\Users\\)")
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 RETINA_RE = re.compile(r"@\d+(\.\d+)?x\.(png|jpe?g|gif|webp|avif|svg)$", re.I)  # logo@2x.png is a file, not an address
-SECRET_RE = re.compile(r"(AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}|sk-(?:proj|ant)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)")
+SECRET_RE = re.compile(r"(AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}|sk-(?:proj|ant)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}|\b[rs]k_live_[A-Za-z0-9]{24,}|\bxox[bp]-\d{10,13}-[A-Za-z0-9-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)")
+KNOWN = "only looked for AWS, GitHub, Stripe, Slack and sk- keys and private key blocks, not for passwords or other secrets"
 
 def load(cfg):
     c = dict(DEFAULTS)
@@ -147,6 +148,8 @@ def export(src, dest, c):
         if r.returncode != 0:
             print(r.stderr.strip(), file=sys.stderr)
             sys.exit("gitleaks failed or found something in the new history")
+    else:
+        print(f"warning: gitleaks is not installed: {KNOWN}", file=sys.stderr)
     print("exported", dest, git(dest, "rev-parse", "HEAD").strip())
 
 def require_history(d):
@@ -190,6 +193,8 @@ def main():
         warn = []
         hits = scan(a.paths[0], c, warn)
         for w in warn: print(f"warning: {w}", file=sys.stderr)
+        print(f"note: {KNOWN}; " + ("export also runs gitleaks, which knows more" if shutil.which("gitleaks") else
+              "gitleaks is not installed, so export will not look for more either"), file=sys.stderr)
         for h in hits: print("%s:%d: %s" % h)
         print("clean" if not hits else f"{len(hits)} problem(s)")
         return 1 if hits else 0

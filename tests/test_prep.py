@@ -1,4 +1,4 @@
-import json, os, subprocess, sys, tempfile, unittest
+import json, os, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 BIN = Path(__file__).resolve().parent.parent / "bin" / "public-prep"
@@ -301,6 +301,31 @@ class Prep(unittest.TestCase):
                 r = run("export", self.src, dest, "--config", self.cfg)
                 self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
                 self.assertIn("exclude", r.stderr); self.assertFalse(dest.exists())
+
+
+    def test_scan_finds_stripe_and_slack_keys(self):
+        for token in ("sk" + "_live_" + "a1B2" * 6, "rk" + "_live_" + "a1B2" * 6, "xo" + "xb-" + "1234567890-" * 2 + "a1B2" * 6, "xo" + "xp-" + "1234567890-" * 3 + "a1b2" * 8):
+            with self.subTest(token[:8]):
+                (self.src / "main.py").write_text("key = %r\n" % token)
+                r = run("scan", self.src, "--config", self.cfg)
+                self.assertEqual(r.returncode, 1, r.stdout); self.assertIn("secret-looking", r.stdout)
+
+    def test_placeholders_and_similar_names_are_not_secrets(self):
+        (self.src / "main.py").write_text("\n".join(["sk" + "_test_" + "a1B2" * 6, "ta" + "sk" + "_live_" + "a1B2" * 6, "sk" + "_live_...", "xo" + "xb-your-bot-token-goes-here-please"]) + "\n")
+        r = run("scan", self.src, "--config", self.cfg)
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    @unittest.skipIf(os.name == "nt", "needs symbolic links")
+    def test_says_when_gitleaks_is_missing(self):
+        only_git = self.d / "bin"; only_git.mkdir(); (only_git / "git").symlink_to(shutil.which("git"))
+        (self.src / "main.py").write_text('password = "hunter2"\n')
+        for args in (("scan", self.src), ("export", self.src, self.d / "out")):
+            with self.subTest(args[0]):
+                r = subprocess.run([sys.executable, str(BIN), *map(str, args), "--config", str(self.cfg)], capture_output=True, text=True, env={**os.environ, "PATH": str(only_git)})
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn("gitleaks is not installed", r.stderr)
+
+    def test_scan_says_that_it_does_not_know_every_secret(self):
+        self.assertIn("only looked for", run("scan", self.src, "--config", self.cfg).stderr)
 
 
 class RetinaAssets(unittest.TestCase):
