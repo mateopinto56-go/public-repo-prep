@@ -286,6 +286,23 @@ class Prep(unittest.TestCase):
         self.assertEqual(list(dest.iterdir()), [])
 
 
+    def test_exclude_with_a_trailing_slash_leaves_the_folder_out(self):
+        (self.src / "private").mkdir(); (self.src / "private" / "n.txt").write_text("mail bob@corp.test\n")
+        self.cfg.write_text(json.dumps({"exclude": ["private/"]}))
+        dest = self.d / "out"
+        r = run("export", self.src, dest, "--config", self.cfg)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertFalse((dest / "private").exists())
+
+    def test_exclude_pattern_that_can_never_match_is_an_error(self):
+        for pattern in ("private/*", "a/b", "/private", "./private", "/", "", ".."):
+            with self.subTest(pattern):
+                self.cfg.write_text(json.dumps({"exclude": [pattern]}))
+                dest = self.d / "out"
+                r = run("export", self.src, dest, "--config", self.cfg)
+                self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+                self.assertIn("exclude", r.stderr); self.assertFalse(dest.exists())
+
+
 class RetinaAssets(unittest.TestCase):
     def test_retina_file_names_are_not_e_mail_addresses(self):
         d = Path(tempfile.mkdtemp())
