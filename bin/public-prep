@@ -7,7 +7,8 @@
   public-prep export SRC DEST [--config prep.json]
       Scan SRC; if it is clean, copy it to DEST (always skipping .git and .env, plus the excluded globs) and create ONE
       commit with the configured author/committer and message. If the scan finds anything it stops and creates nothing.
-      Each glob is compared with one file or folder name; a path such as private/* is an error. Global git hooks and ignore rules still apply.
+      Each glob is compared with one file or folder name; a path such as private/* is an error. Global git hooks and ignore rules
+      still apply; if the new commit then does not pass audit-history, export fails and leaves the copy there.
   public-prep audit-history DIR [--config prep.json]
       Check every commit on local branches and tags: author and committer equal the configured identity, no coauthor or other trailers,
       no forbidden terms in messages.
@@ -145,6 +146,11 @@ def export(src, dest, c):
     for name in git(dest, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory", env=env).split("\0")[:-1]:
         print(f"warning: copied but not committed, because a Git ignore rule covers it: {name}", file=sys.stderr)
     git(dest, "commit", "-q", "-m", c["commit_message"], env=env)
+    kept = f"the copy was left at {dest}: do not publish it as it is"
+    bad = audit_history(dest, c)
+    if bad:
+        for h in bad: print("%s %s" % h)
+        sys.exit(f"the new commit does not pass audit-history; look at commit_message and at your global Git hooks\n{kept}")
     if shutil.which("gitleaks"):
         r = subprocess.run(["gitleaks", "git", "--no-banner", str(dest)], capture_output=True, text=True)
         if r.returncode != 0:

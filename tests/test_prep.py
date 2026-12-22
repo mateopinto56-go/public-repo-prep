@@ -2,6 +2,7 @@ import json, os, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 BIN = Path(__file__).resolve().parent.parent / "bin" / "public-prep"
+os.environ.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")  # a global hook would change the commits of the tests
 
 def run(*a):
     return subprocess.run([sys.executable, str(BIN), *map(str, a)], capture_output=True, text=True)
@@ -335,6 +336,19 @@ class Prep(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("copied but not committed", r.stderr); self.assertIn("build/", r.stderr); self.assertIn("a\u00f1o.txt", r.stderr)
         self.assertNotIn("main.py", r.stderr)
+
+
+    def test_export_fails_if_its_own_commit_does_not_pass_the_audit(self):
+        hooks = self.d / "hooks"; hooks.mkdir()
+        (hooks / "commit-msg").write_text("#!/bin/sh\nprintf '\\nReviewed-by: Bob\\n' >> \"$1\"\n"); (hooks / "commit-msg").chmod(0o755)
+        conf = self.d / "gitconfig"; conf.write_text(f'[core]\n\thooksPath = "{hooks.as_posix()}"\n')
+        cfg = self.d / "message.json"; cfg.write_text(json.dumps({**json.loads(self.cfg.read_text()), "commit_message": "Initial release\n\nReviewed-by: Bob"}))
+        for name, config, env in (("hook", self.cfg, {"GIT_CONFIG_GLOBAL": str(conf)}), ("message", cfg, {})):
+            with self.subTest(name):
+                dest = self.d / ("out-" + name)
+                r = subprocess.run([sys.executable, str(BIN), "export", str(self.src), str(dest), "--config", str(config)], capture_output=True, text=True, env={**os.environ, **env})
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("trailer", r.stdout)
+                self.assertNotIn("exported", r.stdout); self.assertIn(str(dest), r.stderr); self.assertTrue((dest / "main.py").exists())
 
 
 class RetinaAssets(unittest.TestCase):
