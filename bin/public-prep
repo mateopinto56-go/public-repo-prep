@@ -82,6 +82,7 @@ def scan(root, c, warn=None):
         if p.is_dir() and not os.access(p, os.R_OK | os.X_OK):
             hits.append((str(rel), 0, "folder cannot be read, so its contents were not checked"))
         if not p.is_file():
+            if not p.is_dir(): hits.append((str(rel), 0, "not a regular file or folder, so it was not checked"))
             continue
         try:
             texts = read_texts(p)

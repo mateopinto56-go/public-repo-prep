@@ -139,6 +139,15 @@ class Prep(unittest.TestCase):
                 p.chmod(mode)
                 self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn(name, r.stdout)
 
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "needs named pipes")
+    def test_named_pipe_is_not_clean(self):
+        os.mkfifo(self.src / "pipe")
+        r = run("scan", self.src, "--config", self.cfg)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("pipe:0: not a regular file", r.stdout)
+        dest = self.d / "out-pipe"
+        r = run("export", self.src, dest, "--config", self.cfg)
+        self.assertNotEqual(r.returncode, 0); self.assertNotIn("Traceback", r.stderr); self.assertFalse(dest.exists())
+
     def test_refused_export_creates_nothing(self):
         (self.src / "x.md").write_text("see /home/someone/file\n")
         dest = self.d / "out3"
