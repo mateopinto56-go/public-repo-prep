@@ -113,6 +113,25 @@ class Prep(unittest.TestCase):
                 r = run("scan", self.src, "--config", self.cfg)
                 self.assertIn("not analyzed (binary): notes.txt", r.stderr)
 
+    def test_a_false_utf_16_mark_does_not_hide_a_secret(self):
+        text = b"key = AKI" + b"AABCDEFGHIJKLMNOP\n"
+        for mark in (b"\xff\xfe", b"\xfe\xff"):
+            for data in (mark + text, mark + text + b"\n"):  # odd and even length
+                with self.subTest(data[:2] + data[-2:]):
+                    (self.src / "notes.txt").write_bytes(data)
+                    r = run("scan", self.src, "--config", self.cfg)
+                    self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("notes.txt:1: secret-looking", r.stdout)
+
+    def test_text_read_as_windows_1252_gives_a_warning(self):
+        cfg = self.d / "terms.json"; cfg.write_text(json.dumps({**json.loads(self.cfg.read_text()), "forbidden_terms": ["\u0420\u043e\u043c\u0430\u0448\u043a\u0430", "\u82b1\u5c4b"]}))
+        for enc, text in (("cp1251", "\u0420\u043e\u043c\u0430\u0448\u043a\u0430"), ("shift_jis", "\u82b1\u5c4b"), ("latin-1", "se\u00f1al")):
+            with self.subTest(enc):
+                (self.src / "notes.txt").write_bytes((text + "\n").encode(enc))
+                r = run("scan", self.src, "--config", cfg)
+                self.assertEqual(r.returncode, 0, r.stdout); self.assertIn("read as Windows-1252", r.stderr); self.assertIn("notes.txt", r.stderr)
+        (self.src / "notes.txt").write_text("se\u00f1al\n", encoding="utf-8")
+        self.assertNotIn("notes.txt", run("scan", self.src, "--config", cfg).stderr)
+
     def test_a_stray_null_byte_does_not_hide_a_secret(self):
         (self.src / "notes.txt").write_text("key = AKI" + "AABCDEFGHIJKLMNOP\n\0")
         r = run("scan", self.src, "--config", self.cfg)
@@ -129,6 +148,23 @@ class Prep(unittest.TestCase):
                 r = run("scan", self.src, "--config", self.cfg)
                 p.chmod(mode)
                 self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn(name, r.stdout)
+
+    @unittest.skipIf(not hasattr(os, "geteuid") or os.geteuid() == 0, "needs a user bound by file permissions")
+    def test_folder_that_can_be_listed_but_not_entered(self):
+        d = self.src / "private"; (d / "sub").mkdir(parents=True); (d / "a.txt").write_text("x\n")
+        d.chmod(0o400); self.addCleanup(d.chmod, 0o700)
+        r = run("scan", self.src, "--config", self.cfg)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertNotIn("Traceback", r.stderr)
+        self.assertEqual(r.stdout.count("private"), 1, r.stdout); self.assertIn("folder cannot be read", r.stdout)
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "needs named pipes")
+    def test_named_pipe_is_not_clean(self):
+        os.mkfifo(self.src / "pipe")
+        r = run("scan", self.src, "--config", self.cfg)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("pipe:0: not a regular file", r.stdout)
+        dest = self.d / "out-pipe"
+        r = run("export", self.src, dest, "--config", self.cfg)
+        self.assertNotEqual(r.returncode, 0); self.assertNotIn("Traceback", r.stderr); self.assertFalse(dest.exists())
 
     def test_refused_export_creates_nothing(self):
         (self.src / "x.md").write_text("see /home/someone/file\n")
