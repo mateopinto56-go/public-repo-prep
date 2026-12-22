@@ -4,7 +4,7 @@ Thanks for your interest in improving public-repo-prep. Small, focused changes a
 
 ## Requirements
 
-- Python 3.10 or newer (CI uses 3.12)
+- Python 3.8 or newer (CI uses 3.12)
 - Bash
 - Git
 
