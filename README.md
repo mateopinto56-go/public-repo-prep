@@ -22,7 +22,7 @@ Python 3.8+ and git 2.28 or newer. Optional: [gitleaks](https://github.com/gitle
 cp examples/prep.example.json prep.json
 ```
 
-Edit the identity and the forbidden terms in `prep.json`. Then:
+Edit the identity and the forbidden terms in `prep.json`. A key it does not know, or one that appears twice, is an error (exit 2). Then:
 
 ```sh
 bin/public-prep scan ../my-private-project --config prep.json

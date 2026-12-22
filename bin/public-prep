@@ -34,20 +34,28 @@ ENV_SAMPLE_RE = re.compile(rf"\.env[._-](.*[._-])?({KINDS})", re.I)
 SECRET_RE = re.compile(r"(AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}|sk-(?:proj|ant)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}|\b[rs]k_live_[A-Za-z0-9]{24,}|\bxox[bp]-\d{10,13}-[A-Za-z0-9-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)")
 KNOWN = "only looked for AWS, GitHub, Stripe, Slack and sk- keys and private key blocks, not for passwords or other secrets"
 
+def no_repeats(pairs):
+    keys = [k for k, _ in pairs]
+    if len(keys) != len(set(keys)): raise ValueError("a key appears twice, and only the last one would count")
+    return dict(pairs)
+
 def load(cfg):
     c = dict(DEFAULTS)
+    if not cfg: print("note: no --config, so there are no forbidden terms and the identity is the one of the example", file=sys.stderr)
     if cfg:
         def bad(msg):
             print(f"public-prep: config {cfg}: {msg}", file=sys.stderr)
             sys.exit(2)
         try:
-            data = json.loads(Path(cfg).read_text())
+            data = json.loads(Path(cfg).read_text(encoding="utf-8"), object_pairs_hook=no_repeats)
         except OSError as e:
             bad(f"cannot read it ({e.strerror})")
         except ValueError as e:
             bad(f"invalid JSON ({e})")
         if not isinstance(data, dict):
             bad("must be a JSON object")
+        unknown = [k for k in data if k not in DEFAULTS]
+        if unknown: bad(f"unknown key: {', '.join(unknown)} (known: {', '.join(DEFAULTS)})")
         for k, default in DEFAULTS.items():  # each known key must have the type of its default
             v = data.get(k, default)
             if isinstance(default, list) and not (isinstance(v, list) and all(isinstance(x, str) for x in v)):
@@ -55,6 +63,8 @@ def load(cfg):
             if isinstance(default, str) and not isinstance(v, str):
                 bad(f"'{k}' must be a string")
         c.update(data)
+        c["forbidden_terms"] = [t.strip() for t in c["forbidden_terms"]]
+        if not all(map(fold, c["forbidden_terms"])): bad("'forbidden_terms' has an empty term")
         for p in c["exclude"]:
             name = p.rstrip("/")
             if name in ("", ".", "..") or "/" in name or os.sep in name:

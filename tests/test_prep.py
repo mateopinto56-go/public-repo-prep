@@ -502,6 +502,27 @@ class Prep(unittest.TestCase):
             r = run(*args, "--config", self.cfg)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn("differ from exclude pattern 'private': Private", r.stderr)
 
+    def test_config_that_would_be_partly_ignored_is_an_error(self):
+        for text in ('{"excludes": ["private/"]}', '{"Exclude": ["private"]}', '{"forbidden-terms": ["x"]}', '{"forbidden_term": ["x"]}',
+                     '{"exclude": ["private"], "exclude": ["dist"]}', '{"forbidden_terms": [""]}', '{"forbidden_terms": [" "]}'):
+            with self.subTest(text):
+                self.cfg.write_text(text); dest = self.d / "out"
+                r = run("export", self.src, dest, "--config", self.cfg)
+                self.assertEqual(r.returncode, 2, r.stdout + r.stderr); self.assertNotIn("Traceback", r.stderr); self.assertFalse(dest.exists())
+
+    def test_spaces_around_a_forbidden_term_do_not_count(self):
+        self.cfg.write_text(json.dumps({"forbidden_terms": ["acme-corp "]})); (self.src / "a.txt").write_text("(acme-corp)\n")
+        self.assertEqual(run("scan", self.src, "--config", self.cfg).returncode, 1)
+
+    def test_config_is_read_as_utf_8_in_any_locale(self):
+        self.cfg.write_text(json.dumps({"forbidden_terms": ["Garc\u00eda"]}, ensure_ascii=False), encoding="utf-8")
+        (self.src / "a.txt").write_text("Garc\u00eda\n", encoding="utf-8")
+        r = subprocess.run([sys.executable, "-X", "utf8=0", str(BIN), "scan", str(self.src), "--config", str(self.cfg)], capture_output=True, env={**os.environ, "LC_ALL": "C", "PYTHONCOERCECLOCALE": "0", "PYTHONIOENCODING": "utf-8"})
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertNotIn(b"Traceback", r.stderr)
+
+    def test_says_when_there_is_no_config(self):
+        self.assertIn("no --config", run("scan", self.src).stderr); self.assertNotIn("no --config", run("scan", self.src, "--config", self.cfg).stderr)
+
 
 class RetinaAssets(unittest.TestCase):
     def test_retina_file_names_are_not_e_mail_addresses(self):
