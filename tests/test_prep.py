@@ -457,6 +457,17 @@ class Prep(unittest.TestCase):
         r = subprocess.run([sys.executable, str(BIN), "audit-history", str(dest), "--config", str(self.cfg)], capture_output=True, text=True, env=env)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
+    def test_other_git_variables_of_a_hook_are_ignored(self):
+        repo, g = self.make_history(); index = repo / ".git" / "index"; before = index.read_bytes() if index.exists() else None
+        for i, extra in enumerate(({"GIT_INDEX_FILE": str(index)}, {"GIT_ALTERNATE_OBJECT_DIRECTORIES": str(self.d / "warm" / ".git" / "objects")}, {"GIT_AUTHOR_DATE": "2001-02-03T04:05:06Z", "GIT_COMMITTER_DATE": "2001-02-03T04:05:06Z"})):
+            with self.subTest(list(extra)[0]):
+                if i == 1: run("export", self.src, self.d / "warm", "--config", self.cfg)  # a repository that already has the same objects
+                dest = self.d / f"out{i}"
+                r = subprocess.run([sys.executable, str(BIN), "export", str(self.src), str(dest), "--config", str(self.cfg)], capture_output=True, text=True, env={**os.environ, **extra})
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertEqual(index.read_bytes() if index.exists() else None, before)
+                out = lambda *a: subprocess.run(["git", "-C", str(dest), *a], capture_output=True, text=True)
+                self.assertEqual(out("ls-files").stdout, "main.py\n"); self.assertEqual(out("fsck", "--full").returncode, 0); self.assertNotIn("2001", out("log", "--format=%ad %cd").stdout)
+
     def test_accents_match_in_both_unicode_forms(self):
         nfc, nfd = "Garc\u00eda", "Garci\u0301a"
         for term, text in ((nfc, nfd), (nfd, nfc), (nfc, nfd.upper())):
