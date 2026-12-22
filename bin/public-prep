@@ -152,12 +152,13 @@ def scan(root, c, warn=None):
         if warning and warn is not None: warn.append(f"{warning}: {rel}")
         for n, line in (x for text in texts for x in enumerate(text.splitlines(), 1)):
             said = readings(line)
+            folded_said = [fold(s) for s in said] if terms else []
             for term, folded in terms:
-                if any(folded in fold(s) for s in said): hits.append((str(rel), n, f"forbidden term '{term}'"))
+                if any(folded in s for s in folded_said): hits.append((str(rel), n, f"forbidden term '{term}'"))
             if any(map(PATH_RE.search, said)): hits.append((str(rel), n, "personal absolute path"))
-            for e in EMAIL_RE.findall(line):
+            for e in dict.fromkeys(e for s in said for e in EMAIL_RE.findall(s)):
                 if e.lower() not in allowed and not RETINA_RE.search(e): hits.append((str(rel), n, "e-mail address not on the allow list"))
-            if SECRET_RE.search(line): hits.append((str(rel), n, "secret-looking string"))
+            if any(map(SECRET_RE.search, said)): hits.append((str(rel), n, "secret-looking string"))
     for pat in dict.fromkeys(c["exclude"]):
         if warn is not None and pat not in used and pat not in DEFAULTS["exclude"]:
             warn.append(f"exclude pattern '{pat}' matched nothing, so it left nothing out (capital letters and spaces count)")

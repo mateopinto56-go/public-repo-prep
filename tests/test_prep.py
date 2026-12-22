@@ -571,6 +571,18 @@ class Prep(unittest.TestCase):
                 r = run("scan", self.src, "--config", self.cfg)
                 self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("personal absolute path", r.stdout)
 
+    def test_escapes_do_not_hide_an_address_or_a_key(self):
+        address, key = "e-mail address not on the allow list", "secret-looking string"
+        cases = [(t, address) for t in ("?email=bob%40corp.test", "bob&#64;corp.test", '"bob\\u0040corp.test"', "postgres://bob%40corp.test:x@h/db")]
+        cases += [("sk" + "%5Flive%5F" + "a1B2" * 6, key), ("sk" + "\\u005flive\\u005f" + "a1B2" * 6, key)]
+        for text, what in cases:
+            with self.subTest(text):
+                (self.src / "data.txt").write_text(text + "\n")
+                r = run("scan", self.src, "--config", self.cfg)
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertEqual(r.stdout.count(what), 1, r.stdout)
+        (self.src / "data.txt").write_text("?email=jane%40example.com\n")
+        self.assertEqual(run("scan", self.src, "--config", self.cfg).returncode, 0)
+
     def test_a_repository_inside_the_source_gives_a_warning(self):
         inner = self.src / "vendor" / "lib"; inner.mkdir(parents=True); (inner / ".git").write_text("gitdir: ../../.git/modules/lib\n"); (inner / "a.py").write_text("1\n")
         (self.src / ".git").mkdir()
