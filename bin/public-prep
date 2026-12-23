@@ -2,17 +2,23 @@
 """public-prep: turn a private working tree into a clean public repository with a brand new history.
 
   public-prep scan DIR [--config prep.json]
-      Report (text files only; binaries are skipped with a warning) forbidden terms, personal absolute paths, foreign e-mail addresses and secret-looking strings.
+      Report (text files only; binaries are skipped with a warning) forbidden terms, personal absolute paths, foreign e-mail addresses and six kinds of secret
+      (AWS access key IDs, GitHub tokens, long sk- API keys, Stripe live keys, Slack tokens, private key blocks, also PGP). Skips .git, .env and the excluded globs.
+      Exit code: 0 clean, 1 problems, 2 no text file was checked or wrong usage.
   public-prep export SRC DEST [--config prep.json]
-      Scan SRC; if it is clean, copy it to DEST (always skipping .git and .env, plus the excluded globs) and create ONE
-      commit with the configured author/committer and no trailers. If the scan finds anything it stops and creates nothing.
+      Scan SRC; if no problem is found, copy it to DEST (always skipping .git and .env, in any capitals, plus the excluded globs) and create ONE
+      commit with the configured author/committer and message. If the scan finds anything it stops and creates nothing.
+      Each glob is compared with one file or folder name; a path such as private/* is an error. Global git hooks and ignore rules
+      still apply; if the new commit then does not pass audit-history, export fails and leaves the copy there.
+      The commit carries the current time and time zone: GIT_AUTHOR_DATE and GIT_COMMITTER_DATE are ignored (see Limits in the README).
   public-prep audit-history DIR [--config prep.json]
-      Check every commit: author and committer equal the configured identity, no coauthor or other trailers,
-      no forbidden terms in messages.
+      Check every commit on branches and tags, also Git notes and the remote branches that were fetched: author and committer equal the configured identity, no coauthor or other trailers,
+      no forbidden terms in messages. Annotated tags: the same identity and no forbidden terms.
 Config (JSON): see examples/prep.example.json. Nothing is ever pushed.
 """
-import argparse, fnmatch, json, os, re, shutil, subprocess, sys
+import argparse, encodings, fnmatch, functools, html, json, os, pkgutil, re, shutil, subprocess, sys, unicodedata
 from pathlib import Path
+from urllib.parse import unquote
 
 DEFAULTS = {
     "author_name": "Jane Doe",
@@ -22,25 +28,40 @@ DEFAULTS = {
     "allowed_emails": [],
     "commit_message": "Initial release",
 }
-PATH_RE = re.compile(r"(/Us[e]rs/[A-Za-z0-9._-]+|/home/[A-Za-z0-9._-]+|/Vol[u]mes/[A-Za-z0-9._ -]+|[A-Za-z]:\\Users\\)")
-EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+# Latin, Greek and Cyrillic letters with their accents. Chinese or Japanese text has no spaces, so there it would glue words to a path or an address
+LETTERS = "\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u052f\u1e00-\u1fff"
+PATH_RE = re.compile(r"(/Us[e]rs/[A-Za-z0-9._" + LETTERS + r"-]+|/home/[A-Za-z0-9._" + LETTERS + r"-]+|/Vol[u]mes/[A-Za-z0-9._ " + LETTERS + r"-]+|[A-Za-z]:\\+[Uu]sers[\\/]|(?<![A-Za-z0-9])[A-Za-z]:/+[Uu]sers/)")
+EMAIL_RE = re.compile(r"[A-Za-z0-9._%+" + LETTERS + r"-]+@[A-Za-z0-9." + LETTERS + r"-]+\.[A-Za-z]{2,}")
 RETINA_RE = re.compile(r"@\d+(\.\d+)?x\.(png|jpe?g|gif|webp|avif|svg)$", re.I)  # logo@2x.png is a file, not an address
-SECRET_RE = re.compile(r"(AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}|sk-(?:proj|ant)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)")
+ASSET_RE = re.compile(r"@[\w-]+(\.\d+x)?\.(png|jpe?g|gif|webp|avif|svg)$", re.I)  # icon@dark.svg
+KINDS = "example|sample|template|dist"
+ENV_RE = re.compile(rf"\.env(rc|[._-].*)?|(?!({KINDS})\.env$).+\.env", re.I)
+ENV_SAMPLE_RE = re.compile(rf"\.env[._-](.*[._-])?({KINDS})", re.I)
+SECRET_RE = re.compile(r"(AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}|sk-(?:proj|ant)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}|\b[rs]k_live_[A-Za-z0-9]{24,}|\bxox[bp]-\d{10,13}-[A-Za-z0-9-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----)")
+KNOWN = "only looked for AWS, GitHub, Stripe, Slack and sk- keys and private key blocks, not for passwords or other secrets"
+
+def no_repeats(pairs):
+    keys = [k for k, _ in pairs]
+    if len(keys) != len(set(keys)): raise ValueError("a key appears twice, and only the last one would count")
+    return dict(pairs)
 
 def load(cfg):
     c = dict(DEFAULTS)
+    if not cfg: print("note: no --config, so there are no forbidden terms and the identity is the one of the example", file=sys.stderr)
     if cfg:
         def bad(msg):
             print(f"public-prep: config {cfg}: {msg}", file=sys.stderr)
             sys.exit(2)
         try:
-            data = json.loads(Path(cfg).read_text())
+            data = json.loads(Path(cfg).read_text(encoding="utf-8"), object_pairs_hook=no_repeats)
         except OSError as e:
             bad(f"cannot read it ({e.strerror})")
         except ValueError as e:
             bad(f"invalid JSON ({e})")
         if not isinstance(data, dict):
             bad("must be a JSON object")
+        unknown = [k for k in data if k not in DEFAULTS]
+        if unknown: bad(f"unknown key: {', '.join(unknown)} (known: {', '.join(DEFAULTS)})")
         for k, default in DEFAULTS.items():  # each known key must have the type of its default
             v = data.get(k, default)
             if isinstance(default, list) and not (isinstance(v, list) and all(isinstance(x, str) for x in v)):
@@ -48,12 +69,49 @@ def load(cfg):
             if isinstance(default, str) and not isinstance(v, str):
                 bad(f"'{k}' must be a string")
         c.update(data)
-    c["exclude"] = [".git", ".env", *c["exclude"]]  # a custom list must never export the old history or the secrets file
+        if not all(fold(t.strip()) for t in c["forbidden_terms"]): bad("'forbidden_terms' has an empty term")
+        for p in c["exclude"]:
+            name = p.rstrip("/")
+            if name in ("", ".", "..") or "/" in name or os.sep in name:
+                bad(f"'exclude' pattern '{p}' can never match: each one is compared with a single file or folder name, not with a path")
+        c["exclude"] = [p.rstrip("/") for p in c["exclude"]]
+    c["exclude"] = [*ALWAYS, *c["exclude"]]  # a custom list must never export the old history or the secrets file
     return c
+
+def nfc(s):
+    return unicodedata.normalize("NFC", s)  # an accent can be stored as one character or as two
+
+INVISIBLE = re.compile("[\u00ad\u200b-\u200d\u2060\ufeff]")
+
+def fold(s):
+    """A text as the forbidden terms are compared: no capital letters, ligatures, invisible characters, odd spaces or Turkish i."""
+    if not s.isascii():
+        s = INVISIBLE.sub("", unicodedata.normalize("NFKC", s).casefold()).replace("i\u0307", "i").replace("\u0131", "i")
+        s = unicodedata.normalize("NFKC", s)
+    return re.sub(r"\s+", " ", s.lower())
+
+def finder(term):
+    """A test for a text and its fold(). It also looks for the term as it is: folding joins an accent to the letter before it, and that can hide the term.
+    A space at an end of the term is the end of a word: " ai " is in "(AI)" and not in "said"."""
+    start, end, term = r"(?<!\w)" * term[:1].isspace(), r"(?!\w)" * term[-1:].isspace(), term.strip()
+    folded, plain, low = fold(term), re.compile(start + re.escape(term) + end, re.I), term.lower()
+    def has(x, text): return x in text and bool(not (start or end) or re.search(start + re.escape(x) + end, text))
+    return lambda text, text_folded: has(folded, text_folded) or bool(plain.search(text)) or has(low, text.lower())
+
+def readings(line):
+    """A line as it is and, when it has them, with its JSON, HTML or URL escapes undone."""
+    out = [line]
+    if "\\" in line: out.append(re.sub(r"\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})", lambda m: chr(int(m[1] or m[2], 16)), line).replace("\\/", "/"))
+    if "&" in line:  # without the numbers that are too long for a character: int() refuses them
+        out.append(html.unescape(re.sub(r"&#0*([1-9][0-9]{7,}|(?=[0-9]))", lambda m: "\ufffd" if m[1] else "&#", line)))
+    if "%" in line: out.append(unquote(line))
+    return out
+
+ALWAYS = (".git", ".env")  # in any capitals: on macOS and Windows, .GIT is .git, and it holds the old history
 
 def excluded(rel, patterns):
     parts = Path(rel).parts
-    return any(fnmatch.fnmatch(p, pat) for p in parts for pat in patterns)
+    return any(fnmatch.fnmatch(p, pat) or fnmatch.fnmatch(nfc(p), nfc(pat)) or pat in ALWAYS and p.lower() == pat for p in parts for pat in patterns)
 
 def read_texts(p):
     """(ways to read a file, warning or None): UTF-8, UTF-16 with a byte order mark or, as a guess, Windows-1252; none for a binary."""
@@ -71,40 +129,66 @@ def read_texts(p):
     # UTF-32, or UTF-16 without a byte order mark: the patterns may miss what it says
     return texts, binary if "\0" in texts[0] else None
 
-def scan(root, c, warn=None):
+def scan(root, c, warn=None, checked=None):
     root = Path(root)
-    terms = [(t, re.compile(re.escape(t), re.I)) for t in c["forbidden_terms"]]
-    allowed = {e.lower() for e in c["allowed_emails"] + [c["author_email"]]}
-    hits, closed = [], set()
+    terms = [(t, finder(t)) for t in c["forbidden_terms"]]
+    allowed = {nfc(e).lower() for e in c["allowed_emails"] + [c["author_email"]]}
+    own = "(" + "|".join(map(re.escape, allowed)) + r")(?![A-Za-z0-9])"  # in a file name the extension reads as part of the address
+    hits, closed, used = [], set(), set()
     for p in sorted(root.rglob("*")):  # a folder comes before what is in it
         rel = p.relative_to(root)
-        if excluded(rel, c["exclude"]) or not closed.isdisjoint(p.parents):
+        if excluded(rel.parent, c["exclude"]) or not closed.isdisjoint(p.parents):
             continue
+        out = [pat for pat in c["exclude"] if excluded(p.name, [pat])]
+        used.update(out)
+        if warn is not None and p.name.lower() == ".git" and p.parent != root:
+            warn.append(f"another repository or a submodule, and export copies its files: {rel.parent}")
+        if out: continue
+        for pat in c["exclude"] if warn is not None else ():
+            if fnmatch.fnmatchcase(fold(p.name), fold(pat)):
+                warn.append(f"not left out, because its capital letters differ from exclude pattern '{pat}': {rel}")
         if p.is_symlink():
             hits.append((str(rel), 0, "symlink (not allowed: it could point outside the project)")); continue
-        for term, rx in terms:
-            if rx.search(p.name): hits.append((str(rel), 0, f"forbidden term '{term}' in file name"))
+        for term, found in terms:
+            if found(p.name, fold(p.name)): hits.append((str(rel), 0, f"forbidden term '{term}' in file name"))
+        if SECRET_RE.search(p.name): hits.append((str(rel), 0, "secret-looking string in file name"))
+        if warn is not None and not ASSET_RE.search(p.name) and any(not re.match(own, nfc(e).lower()) for e in EMAIL_RE.findall(p.name)):
+            warn.append(f"e-mail address in file name: {rel}")  # only a warning: a name can have the same shape
         if p.is_dir() and not os.access(p, os.R_OK | os.X_OK):
             hits.append((str(rel), 0, "folder cannot be read, so its contents were not checked")); closed.add(p)
         if not p.is_file():
             if not p.is_dir(): hits.append((str(rel), 0, "not a regular file or folder, so it was not checked"))
             continue
+        if warn is not None and ENV_RE.fullmatch(p.name) and not ENV_SAMPLE_RE.fullmatch(p.name):
+            warn.append(f"environment file, and export copies it (add it to exclude if it holds secrets): {rel}")
         try:
             texts, warning = read_texts(p)
         except OSError:
             hits.append((str(rel), 0, "file cannot be read, so it was not checked")); continue
         if warning and warn is not None: warn.append(f"{warning}: {rel}")
+        if texts and "\0" not in texts[0] and checked is not None: checked.append(rel)
         for n, line in (x for text in texts for x in enumerate(text.splitlines(), 1)):
-            for term, rx in terms:
-                if rx.search(line): hits.append((str(rel), n, f"forbidden term '{term}'"))
-            if PATH_RE.search(line): hits.append((str(rel), n, "personal absolute path"))
-            for e in EMAIL_RE.findall(line):
-                if e.lower() not in allowed and not RETINA_RE.search(e): hits.append((str(rel), n, "e-mail address not on the allow list"))
-            if SECRET_RE.search(line): hits.append((str(rel), n, "secret-looking string"))
+            said = readings(line)
+            folded_said = [fold(s) for s in said] if terms else []
+            for term, found in terms:
+                if any(map(found, said, folded_said)): hits.append((str(rel), n, f"forbidden term '{term}'"))
+            if any(map(PATH_RE.search, said)): hits.append((str(rel), n, "personal absolute path"))
+            for e in dict.fromkeys(e for s in said for e in EMAIL_RE.findall(s)):
+                if nfc(e).lower() not in allowed and not RETINA_RE.search(e): hits.append((str(rel), n, "e-mail address not on the allow list"))
+            if any(map(SECRET_RE.search, said)): hits.append((str(rel), n, "secret-looking string"))
+    for pat in dict.fromkeys(c["exclude"]):
+        if warn is not None and pat not in used and pat not in DEFAULTS["exclude"]:
+            warn.append(f"exclude pattern '{pat}' matched nothing, so it left nothing out (capital letters and spaces count)")
     return hits
 
+SETTINGS = ("-c", "i18n.commitEncoding=UTF-8", "-c", "i18n.logOutputEncoding=UTF-8",  # a setting of the user could turn an accent into something else,
+            "-c", "log.showSignature=false")  # or put the output of gpg before each commit
+
+def git_bytes(d, *args, env=None, data=None):
+    return subprocess.run(["git", "-C", str(d), *SETTINGS, *args], input=data, capture_output=True, check=True, env=env).stdout
+
 def git(d, *args, env=None):
-    return subprocess.run(["git", "-C", str(d), *args], capture_output=True, text=True, check=True, env=env).stdout
+    return git_bytes(d, *args, env=env).decode("utf-8", "replace")  # not for a check: use read_message, which says when it cannot be read
 
 def require_dir(path):
     if not Path(path).is_dir():
@@ -114,10 +198,37 @@ def require_dir(path):
         print(f"public-prep: cannot read directory: {path}", file=sys.stderr)
         sys.exit(2)
 
+IGNORED = ("ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
+
+def ignored_by(src):
+    r = subprocess.run(["git", "-C", str(src), *IGNORED], capture_output=True, encoding="utf-8", errors="replace")
+    return r.stdout.split("\0")[:-1] if r.returncode == 0 else []  # not a repository: nothing is ignored
+
+def commit_all(src, dest, message, env):
+    git(dest, "init", "-q", "-b", "main", env=env)
+    git(dest, "add", "-A", env=env)
+    for name in git(dest, *IGNORED, env=env).split("\0")[:-1]:
+        print(f"warning: copied but not committed, because a Git ignore rule covers it: {name}", file=sys.stderr)
+    added = git(dest, "ls-files", "-z", env=env).split("\0")[:-1]
+    for name in ignored_by(src):  # .git/info/exclude and the .gitignore of a parent folder do not travel with the copy
+        if name == "./" or any(a == name or name.endswith("/") and a.startswith(name) for a in added):
+            print(f"warning: committed, although the source repository ignores it: {'the whole folder' if name == './' else name}", file=sys.stderr)
+    tree = git(dest, "write-tree", env=env).strip()
+    git(dest, "commit", "-q", "--no-gpg-sign", "-m", message, env=env)
+    for name in git(dest, "diff-tree", "-r", "-z", "--name-only", tree, "HEAD", "--", env=env).split("\0")[:-1]:
+        print(f"warning: a Git hook changed the commit, so this was changed after the scan: {name}", file=sys.stderr)
+    said = git(dest, "log", "-1", "--format=%B", env=env).strip()
+    if said.split() != message.split():
+        print(f"warning: a Git hook or setting changed the message, which is not your commit_message: {said}", file=sys.stderr)
+
 def export(src, dest, c):
     src, dest = Path(src), Path(dest)
     require_dir(src)
-    if src.resolve() == dest.resolve() or src.resolve() in dest.resolve().parents:
+    try:
+        src.resolve(), dest.resolve()
+    except FileNotFoundError:
+        sys.exit("public-prep: the current directory no longer exists; use absolute paths")
+    if any(p.exists() and p.samefile(src) for p in (dest.resolve(), *dest.resolve().parents)):
         print("public-prep: DEST must be outside SRC", file=sys.stderr)
         sys.exit(2)
     if dest.exists() and any(dest.iterdir()):
@@ -128,17 +239,26 @@ def export(src, dest, c):
     if hits:
         for h in hits: print("%s:%d: %s" % h)
         sys.exit(f"{len(hits)} problem(s) found; fix them in the source and export again")
-    shutil.copytree(src, dest, symlinks=True, dirs_exist_ok=True, ignore=lambda d, names: [n for n in names if any(fnmatch.fnmatch(n, p) for p in c["exclude"])])
+    shutil.copytree(src, dest, symlinks=True, dirs_exist_ok=True, ignore=lambda d, names: [n for n in names if excluded(n, c["exclude"])])
     ident = {"GIT_AUTHOR_NAME": c["author_name"], "GIT_AUTHOR_EMAIL": c["author_email"],
              "GIT_COMMITTER_NAME": c["author_name"], "GIT_COMMITTER_EMAIL": c["author_email"]}
     env = {**os.environ, **ident}
-    git(dest, "init", "-q", "-b", "main", env=env)
-    git(dest, "add", "-A", env=env)
-    git(dest, "commit", "-q", "-m", c["commit_message"], env=env)
+    kept = f"the copy was left at {dest}: do not publish it as it is"
+    try:
+        commit_all(src, dest, c["commit_message"], env)
+    except subprocess.CalledProcessError as e:
+        sys.exit(f"git {e.cmd[3 + len(SETTINGS)]} failed: {(e.stdout + e.stderr).decode(errors='replace').strip()}\n{kept}")
+    bad = audit_history(dest, c)
+    if bad:
+        for h in bad: print("%s %s" % h)
+        sys.exit(f"the new commit does not pass audit-history; look at commit_message and at your global Git hooks\n{kept}")
     if shutil.which("gitleaks"):
         r = subprocess.run(["gitleaks", "git", "--no-banner", str(dest)], capture_output=True, text=True)
         if r.returncode != 0:
-            sys.exit("gitleaks found something in the new history")
+            print(r.stderr.strip(), file=sys.stderr)
+            sys.exit(f"gitleaks failed or found something in the new history\n{kept}")
+    else:
+        print(f"warning: gitleaks is not installed: {KNOWN}", file=sys.stderr)
     print("exported", dest, git(dest, "rev-parse", "HEAD").strip())
 
 def require_history(d):
@@ -150,24 +270,104 @@ def require_history(d):
     if not ok("rev-parse", "--verify", "-q", "HEAD"):
         print(f"public-prep: repository has no commits yet: {d}", file=sys.stderr)
         sys.exit(2)
+    if git(d, "rev-parse", "--is-shallow-repository").strip() == "true":
+        print(f"public-prep: shallow clone, so part of the history is missing: {d}\n"
+              "get all of it with: git fetch --unshallow (in GitHub Actions, set fetch-depth: 0 in actions/checkout)", file=sys.stderr)
+        sys.exit(2)
+
+@functools.lru_cache(None)
+def every_encoding():
+    """The encodings of Python that write the letters A to Z as ASCII does, as Git needs."""
+    out = []
+    for enc in (m.name for m in pkgutil.iter_modules(encodings.__path__)):
+        try:
+            if "escape" not in enc and b"az".decode(enc, "replace") == "az": out.append(enc)
+        except (LookupError, ValueError): pass
+    return out
+
+NOT_TEXT = re.compile("[\0\x0e\x0f]|\x1b(?!\\[)")  # left over from an encoding such as ISO-2022 or UTF-16; ESC [ is only a colour
+
+def read_message(data, declared="", by_git=None):
+    """(ways to read a name or a message of Git, guesses, whether it could be read): as the commit declares, with Python and with Git, and as UTF-8.
+    Only the declared encoding counts as read: ASCII bytes can always be read as UTF-8, also when they stand for Chinese.
+    The declaration can be missing or wrong, so what is not UTF-8, or has the marks of a 7-bit encoding, is also read in every other one."""
+    def read(enc):
+        try: return data.decode(enc)
+        except (LookupError, ValueError): return None  # LookupError: no such encoding
+    declared, plain, said = declared or "utf-8", read("utf-8"), None
+    if by_git is not None and by_git.strip() != data.strip() and b"\0" not in data:  # it leaves what it cannot convert as it is, and stops at a null byte
+        said = by_git.decode("utf-8", "replace")  # Git knows encodings that Python does not
+    sure = read(declared)
+    if sure is None: sure = said
+    texts = [x for x in dict.fromkeys((sure, said, plain)) if x is not None]
+    wide = [f"utf-{n}-{end}" for n in (16, 32) for end in ("le", "be")] if b"\0" in data or re.match(r"utf.?(16|32)|ucs", declared, re.I) else []
+    guess = wide or plain is None or re.search(rb"\x1b|~\{|\+[A-Za-z0-9+/]{2}", data)
+    guesses = {data.decode(enc, "replace") for enc in [*every_encoding(), *wide]} if guess else ()
+    return texts or [data.decode("cp1252", "replace")], guesses, sure is not None and not NOT_TEXT.search(sure)
+
+def raw_messages(d, hashes):
+    """{hash: (declared encoding, message)} with the bytes of each commit or tag: git log converts them first, and a wrong declaration changes the text.
+    git log and git for-each-ref also stop at a null byte."""
+    data, out, at = git_bytes(d, "--no-replace-objects", "cat-file", "--batch", data=b"".join(h + b"\n" for h in hashes)), {}, 0
+    while at < len(data):
+        start = data.index(b"\n", at) + 1
+        h, _, size = data[at:start].split()
+        head, _, message = data[start:start + int(size)].partition(b"\n\n")
+        enc = re.search(rb"^encoding (.+)$", head, re.M)
+        out[h] = (enc[1].decode("ascii", "replace").strip() if enc else "", message)
+        at = start + int(size) + 1
+    return out
 
 def audit_history(d, c):
     require_history(d)
-    terms = [t.lower() for t in c["forbidden_terms"]]
+    terms = [finder(t) for t in c["forbidden_terms"]]
+    crud = "".join(map(chr, range(33))) + ".,:;<>\"\\'"  # Git drops these from the ends of a name (the dot, only in old versions)
+    names, emails = ({v, *(re.sub(r"[<>\n]", "", v.strip(x)) for x in (crud, crud.replace(".", "")))} for v in (c["author_name"], c["author_email"]))  # what Git can store for them; what a commit carries is compared as it is
+    unreadable = "message cannot be read in its encoding, so it was not fully checked"
+    guessed = " (read in an encoding that is not the declared one)"
     bad = []
-    for line in git(d, "log", "--branches", "--tags", "HEAD", "-z", "--format=%H%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%(trailers:only)%x1f%B").split("\x00"):
-        if not line.strip(): continue
-        h, an, ae, cn, ce, trailers, body = line.strip("\n").split("\x1f", 6)
-        if (an, ae, cn, ce) != (c["author_name"], c["author_email"], c["author_name"], c["author_email"]):
+    def has_term(texts): return any(found(text, fold(text)) for found in terms for text in texts)
+    refs = "--no-replace-objects", "log", "--branches", "--tags", "--remotes", "--glob=refs/notes/*", "HEAD", "-z"
+    log = git_bytes(d, *refs, "--format=%H%x00%an%x00%ae%x00%cn%x00%ce%x00%B%x00%(trailers:only)", "--").split(b"\x00")
+    log = list(zip(*[iter(log)] * 7))
+    usual = git_bytes(d, "-c", "trailer.separators=:", "-c", "core.commentChar=#", *refs, "--format=%H%x00%(trailers:only)", "--").split(b"\x00")
+    usual = dict(zip(usual[::2], usual[1::2]))  # the settings of the user can add trailers, but also hide the usual ones
+    raw = raw_messages(d, [line[0] for line in log])
+    for h, *who, by_git, trailers in log:
+        trailers += usual[h]
+        (enc, message), h = raw[h], h.decode()
+        bodies, guesses, readable = read_message(message, enc, by_git)
+        if not readable: bad.append((h[:8], unreadable))
+        an, ae, cn, ce = (read_message(x)[0][0] for x in who)
+        if not ({an, cn} <= names and {ae, ce} <= emails):
             bad.append((h[:8], "author/committer differs from configured identity"))
-        rest = "\n".join(body.splitlines()[1:])  # message body, excluding the subject line
-        if trailers.strip() or re.search(r"^[A-Za-z-]+: .+@.+$", rest, re.M) or "co-" + "authored-by" in rest.lower():
+        rests = ["\n".join(body.splitlines()[1:]) for body in bodies]  # message body, excluding the subject line
+        if trailers.strip() or any(re.search(r"^[A-Za-z-]+: .+@.+$", rest, re.M) or "co-" + "authored-by" in rest.lower() for rest in rests) \
+                or any(re.match(r"\s*(co-" + r"authored|signed-off)-by\s*:", body, re.I) for body in bodies):  # Git does not read a trailer in the subject
             bad.append((h[:8], "trailer or co-author line in message"))
-        if any(t in body.lower() for t in terms):
-            bad.append((h[:8], "forbidden term in message"))
+        if has_term(bodies): bad.append((h[:8], "forbidden term in message"))
+        elif has_term(guesses): bad.append((h[:8], "forbidden term in message" + guessed))
+    if git(d, "for-each-ref", "--count=1", "refs/replace"):
+        print("warning: this repository has refs/replace, which are not checked: git push --mirror would publish them", file=sys.stderr)
+    tags = git_bytes(d, "--no-replace-objects", "for-each-ref", "refs/tags", "--format=%(objecttype)%1f%(objectname)%1f%(refname:short)%1f%(taggername)%1f%(taggeremail)%00").split(b"\x00")
+    tags = [rest for kind, *rest in (line.lstrip(b"\n").split(b"\x1f", 4) for line in tags) if kind == b"tag"]  # a tag without a message of its own points straight at a commit
+    raw = raw_messages(d, [rest[0] for rest in tags])
+    for h, *rest in tags:
+        tag, tn, te = (read_message(x)[0][0] for x in rest)
+        enc, message = raw[h]
+        bodies, guesses, readable = read_message(message, enc)
+        if not readable: bad.append((tag, "tag " + unreadable))
+        if tn not in names or te[1:-1] not in emails: bad.append((tag, "tagger differs from configured identity"))
+        if has_term(bodies): bad.append((tag, "forbidden term in tag message"))
+        elif has_term(guesses): bad.append((tag, "forbidden term in tag message" + guessed))
     return bad
 
 def main():
+    for k in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_NAMESPACE",
+              "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_IMPLICIT_WORK_TREE", "GIT_GRAFT_FILE", "GIT_NO_REPLACE_OBJECTS",
+              "GIT_REPLACE_REF_BASE", "GIT_PREFIX", "GIT_SHALLOW_FILE", "GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE"):
+        os.environ.pop(k, None)  # Git sets them for its hooks, and they win over the folder given here
+    os.environ["GIT_GRAFT_FILE"] = os.devnull  # .git/info/grafts can hide commits from the audit
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=["scan", "export", "audit-history"])
     ap.add_argument("paths", nargs="+")
@@ -176,14 +376,31 @@ def main():
     expected = {"scan": ["DIR"], "export": ["SRC", "DEST"], "audit-history": ["DIR"]}[a.cmd]
     if len(a.paths) != len(expected):
         ap.error(f"{a.cmd} expects {len(expected)} path(s): {a.cmd} {' '.join(expected)}")
+    if a.config is not None and not a.config:  # an unset variable must not mean "use the defaults"
+        ap.error("--config is empty: give a file, or leave the option out to use the defaults")
     c = load(a.config)
+    if a.cmd != "scan" and not shutil.which("git"):  # before export copies anything
+        print("public-prep: git was not found; nothing was " + ("copied" if a.cmd == "export" else "checked"), file=sys.stderr)
+        return 2
     if a.cmd == "scan":
         require_dir(a.paths[0])
-        warn = []
-        hits = scan(a.paths[0], c, warn)
+        os.chdir(a.paths[0])  # from inside, the answer is about this folder and not about the one we started in
+        try:
+            os.getcwd()
+        except OSError:
+            if not os.listdir():  # a deleted folder still looks like an empty one
+                print(f"public-prep: directory no longer exists, or is empty and its path cannot be read: {a.paths[0]}", file=sys.stderr)
+                return 2
+        warn, checked = [], []
+        hits = scan(".", c, warn, checked)
         for w in warn: print(f"warning: {w}", file=sys.stderr)
+        print(f"note: {KNOWN}; " + ("export also runs gitleaks, which knows more" if shutil.which("gitleaks") else
+              "gitleaks is not installed, so export will not look for more either"), file=sys.stderr)
         for h in hits: print("%s:%d: %s" % h)
-        print("clean" if not hits else f"{len(hits)} problem(s)")
+        if not hits and not checked:
+            print(f"public-prep: no text file was checked in {a.paths[0]} (empty, all excluded or all binary)", file=sys.stderr)
+            return 2
+        print("clean" if not hits else f"{len(hits)} problem(s)", f"({len(checked)} text file(s) checked)")
         return 1 if hits else 0
     if a.cmd == "export":
         export(a.paths[0], a.paths[1], c); return 0
