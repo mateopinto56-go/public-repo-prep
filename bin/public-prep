@@ -107,7 +107,7 @@ ALWAYS = (".git", ".env")  # in any capitals: on macOS and Windows, .GIT is .git
 
 def excluded(rel, patterns):
     parts = Path(rel).parts
-    return any(fnmatch.fnmatch(nfc(p), nfc(pat)) or pat in ALWAYS and p.lower() == pat for p in parts for pat in patterns)
+    return any(fnmatch.fnmatch(p, pat) or fnmatch.fnmatch(nfc(p), nfc(pat)) or pat in ALWAYS and p.lower() == pat for p in parts for pat in patterns)
 
 def read_texts(p):
     """(ways to read a file, warning or None): UTF-8, UTF-16 with a byte order mark or, as a guess, Windows-1252; none for a binary."""

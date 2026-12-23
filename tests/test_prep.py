@@ -714,6 +714,12 @@ class Prep(unittest.TestCase):
         raw = subprocess.run(["git", "-C", str(self.d / "out"), "cat-file", "commit", "HEAD"], capture_output=True).stdout
         self.assertNotIn(b"\nencoding ", raw); self.assertIn("Versi\u00f3n".encode(), raw)
 
+    def test_a_pattern_that_counts_the_two_characters_of_an_accent_still_excludes(self):
+        self.cfg.write_text(json.dumps({"author_name": "Jane Doe", "author_email": "jane@example.com", "exclude": ["caf??"]}))
+        (self.src / "cafe\u0301").mkdir(); (self.src / "cafe\u0301" / "a.txt").write_text("x\n")
+        r = run("export", self.src, self.d / "out", "--config", self.cfg)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertEqual([p.name for p in (self.d / "out").iterdir() if p.name != ".git"], ["main.py"]); self.assertNotIn("matched nothing", r.stderr)
+
     def test_says_when_there_is_no_config(self):
         self.assertIn("no --config", run("scan", self.src).stderr); self.assertNotIn("no --config", run("scan", self.src, "--config", self.cfg).stderr)
 
