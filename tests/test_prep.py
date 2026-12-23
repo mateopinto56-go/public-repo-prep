@@ -727,6 +727,13 @@ class Prep(unittest.TestCase):
             self.assertIn("Good signature", g("Jane Doe", "log", "-1", "--format=%H", "case"))
             r = run("audit-history", repo, "--config", self.cfg); self.assertEqual((r.returncode, r.stderr), (code, ""), r.stdout); self.assertIn(expected, r.stdout)
 
+    def test_a_git_setting_does_not_hide_a_trailer(self):
+        repo, g = self.make_history(); g("Jane Doe", "commit", "-q", "--allow-empty", "-m", "fix\n\nReviewed: Bob")
+        for k, v in (("core.abbrev", "12"), ("trailer.separators", "="), ("core.commentChar", "R")):  # the first one changes nothing
+            with self.subTest(k):
+                g("Jane Doe", "config", k, v); r = run("audit-history", repo, "--config", self.cfg); g("Jane Doe", "config", "--unset", k)
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("trailer or co-author line", r.stdout)
+
     def test_audit_history_reads_the_bytes_of_a_tag_message(self):
         self.cfg.write_text(json.dumps({"author_name": "Jane Doe", "author_email": "jane@example.com", "forbidden_terms": ["Garc\u00eda"]}))
         repo, g = self.make_history(); head = g("Jane Doe", "rev-parse", "HEAD")
