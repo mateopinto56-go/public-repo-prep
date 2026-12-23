@@ -650,7 +650,7 @@ class Prep(unittest.TestCase):
         return subprocess.run(["git", "-C", str(repo), "hash-object", "-t", kind, "-w", "--stdin"], input=data, check=True, capture_output=True).stdout.decode().strip()
 
     def test_audit_history_never_calls_clean_a_message_it_cannot_read(self):
-        self.cfg.write_text(json.dumps({"author_name": "Jane Doe", "author_email": "jane@example.com", "forbidden_terms": ["Garc\u00eda", "\u0420\u043e\u043c\u0430\u0448\u043a\u0430", "\u82b1\u5c4b"]}))
+        self.cfg.write_text(json.dumps({"author_name": "Jane Doe", "author_email": "jane@example.com", "forbidden_terms": ["Garc\u00eda", "\u0420\u043e\u043c\u0430\u0448\u043a\u0430", "\u82b1\u5c4b", "\u4e2d\u56fd\u9879\u76ee"]}))
         repo, g = self.make_history(); tree = g("Jane Doe", "rev-parse", "HEAD^{tree}")
         who = b"Jane Doe <jane@example.com> 1700000000 +0000"
         term, other = "for Garc\u00eda\n", "for Pe\u00f1a\n"
@@ -670,6 +670,15 @@ class Prep(unittest.TestCase):
               for declared in ("", "ISO-8859-1") for settings in ({}, {"i18n.commitEncoding": "ISO-8859-1"})),
             *((declared, "for \u82b1\u5c4b\n".encode(real), {}, "forbidden term") for real in ("shift_jis", "euc_jp", "iso2022_jp", "gb18030", "utf-7", "hz") for declared in ("", "ISO-8859-1")),
             ("Shift_JIS", b"broken \x81\n", {}, "cannot be read"),
+            # only ASCII bytes, so they always look like good UTF-8. Python does not know the first encodings, and Git only in some systems
+            *((declared, b"fix \x1b$)A\x0eVP9zOnD?\x0f now\n", {}, "problem(s)") for declared in ("ISO-2022-CN", "iso-2022-cn", "ISO-2022-CN-EXT", "ISO-8859-1", "X-NONE", "")),
+            ("JAVA", b"fix \\u4e2d\\u56fd\\u9879\\u76ee now\n", {}, "problem(s)"),
+            ("ISO-2022-JP", b"broken \x1b$(D0!\x1b(B\n", {}, "cannot be read"),
+            ("X-NONE", b"plain\n", {}, "cannot be read"),
+            ("EUC-JP", other.encode("utf-8"), {}, "cannot be read"),
+            *((declared, "for \u82b1\u5c4b\n".encode(real), {}, "forbidden term") for real in ("utf-16-le", "utf-16-be", "utf-32-le", "utf-32-be") for declared in ("", real[:6], "UCS-2")),
+            ("ISO-2022-JP", "for \u65e5\u672c\n".encode("iso2022_jp"), {}, None),
+            ("", b"\x1b[31mred\x1b[0m\n", {}, None),
             ("ISO-8859-1", other.encode("latin-1"), {}, None),
             ("KOI8-R", "\u0420\u043e\u043c\u0430\n".encode("koi8-r"), {}, None),
             ("", other.encode("utf-8"), {"i18n.commitEncoding": "ISO-8859-1"}, None),

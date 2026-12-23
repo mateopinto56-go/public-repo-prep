@@ -275,18 +275,25 @@ def every_encoding():
         except (LookupError, ValueError): pass
     return out
 
-def read_message(data, declared=""):
-    """(ways to read a name or a message of Git, guesses, whether it could be read): as the commit declares and as UTF-8.
+NOT_TEXT = re.compile("[\0\x0e\x0f]|\x1b(?!\\[)")  # left over from an encoding such as ISO-2022 or UTF-16; ESC [ is only a colour
+
+def read_message(data, declared="", by_git=None):
+    """(ways to read a name or a message of Git, guesses, whether it could be read): as the commit declares, with Python and with Git, and as UTF-8.
+    Only the declared encoding counts as read: ASCII bytes can always be read as UTF-8, also when they stand for Chinese.
     The declaration can be missing or wrong, so what is not UTF-8, or has the marks of a 7-bit encoding, is also read in every other one."""
-    texts = []
-    for enc in dict.fromkeys((declared or "utf-8", "utf-8")):
-        try: texts.append(data.decode(enc))
-        except (LookupError, ValueError): pass  # LookupError: no such encoding
-    readable = bool(texts)
-    try: data.decode("utf-8"); guess = re.search(rb"\x1b|~\{|\+[A-Za-z0-9+/]{2}", data)
-    except UnicodeDecodeError: guess = True
-    guesses = {data.decode(enc, "replace") for enc in every_encoding()} if guess else ()
-    return texts or [data.decode("cp1252", "replace")], guesses, readable
+    def read(enc):
+        try: return data.decode(enc)
+        except (LookupError, ValueError): return None  # LookupError: no such encoding
+    declared, plain, said = declared or "utf-8", read("utf-8"), None
+    if by_git is not None and by_git.strip() != data.strip() and b"\0" not in data:  # it leaves what it cannot convert as it is, and stops at a null byte
+        said = by_git.decode("utf-8", "replace")  # Git knows encodings that Python does not
+    sure = read(declared)
+    if sure is None: sure = said
+    texts = [x for x in dict.fromkeys((sure, said, plain)) if x is not None]
+    wide = [f"utf-{n}-{end}" for n in (16, 32) for end in ("le", "be")] if b"\0" in data or re.match(r"utf.?(16|32)|ucs", declared, re.I) else []
+    guess = wide or plain is None or re.search(rb"\x1b|~\{|\+[A-Za-z0-9+/]{2}", data)
+    guesses = {data.decode(enc, "replace") for enc in [*every_encoding(), *wide]} if guess else ()
+    return texts or [data.decode("cp1252", "replace")], guesses, sure is not None and not NOT_TEXT.search(sure)
 
 def raw_messages(d, hashes):
     """{hash: (declared encoding, message)} with the bytes of each commit: git log converts them first, and a wrong declaration changes the text."""
@@ -305,16 +312,16 @@ def audit_history(d, c):
     terms = [finder(t) for t in c["forbidden_terms"]]
     crud = "".join(map(chr, range(33))) + ".,:;<>\"\\'"  # Git drops these from the ends of a name (the dot, only in old versions)
     names, emails = ({v, v.strip(crud), v.strip(crud.replace(".", ""))} for v in (c["author_name"], c["author_email"]))  # what Git can store for them; what a commit carries is compared as it is
-    unreadable = "message cannot be read as text, so it was not fully checked"
+    unreadable = "message cannot be read in its encoding, so it was not fully checked"
     guessed = " (read in an encoding that is not the declared one)"
     bad = []
     def has_term(texts): return any(found(text, fold(text)) for found in terms for text in texts)
-    log = git_bytes(d, "--no-replace-objects", "log", "--branches", "--tags", "--remotes", "--glob=refs/notes/*", "HEAD", "-z", "--format=%H%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%(trailers:only)").split(b"\x00")
-    log = [line.strip(b"\n").split(b"\x1f", 5) for line in log if line.strip()]
+    log = git_bytes(d, "--no-replace-objects", "log", "--branches", "--tags", "--remotes", "--glob=refs/notes/*", "HEAD", "-z", "--format=%H%x00%an%x00%ae%x00%cn%x00%ce%x00%B%x00%(trailers:only)").split(b"\x00")
+    log = list(zip(*[iter(log)] * 7))
     raw = raw_messages(d, [line[0] for line in log])
-    for h, *who, trailers in log:
+    for h, *who, by_git, trailers in log:
         (enc, message), h = raw[h], h.decode()
-        bodies, guesses, readable = read_message(message, enc)
+        bodies, guesses, readable = read_message(message, enc, by_git)
         if not readable: bad.append((h[:8], unreadable))
         an, ae, cn, ce = (read_message(x)[0][0] for x in who)
         if not ({an, cn} <= names and {ae, ce} <= emails):
