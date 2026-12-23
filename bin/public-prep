@@ -175,8 +175,13 @@ def scan(root, c, warn=None):
             warn.append(f"exclude pattern '{pat}' matched nothing, so it left nothing out (capital letters and spaces count)")
     return hits
 
+UTF8 = ("-c", "i18n.commitEncoding=UTF-8", "-c", "i18n.logOutputEncoding=UTF-8")  # a setting of the user could turn an accent into something else
+
+def git_bytes(d, *args, env=None):
+    return subprocess.run(["git", "-C", str(d), *UTF8, *args], capture_output=True, check=True, env=env).stdout
+
 def git(d, *args, env=None):
-    return subprocess.run(["git", "-C", str(d), *args], capture_output=True, encoding="utf-8", errors="replace", check=True, env=env).stdout
+    return git_bytes(d, *args, env=env).decode("utf-8", "replace")  # not for a check: use read_message, which says when it cannot be read
 
 def require_dir(path):
     if not Path(path).is_dir():
@@ -231,7 +236,7 @@ def export(src, dest, c):
     try:
         commit_all(src, dest, c["commit_message"], env)
     except subprocess.CalledProcessError as e:
-        sys.exit(f"git {e.cmd[3]} failed: {(e.stdout + e.stderr).strip()}\n{kept}")
+        sys.exit(f"git {e.cmd[3 + len(UTF8)]} failed: {(e.stdout + e.stderr).decode(errors='replace').strip()}\n{kept}")
     bad = audit_history(dest, c)
     if bad:
         for h in bad: print("%s %s" % h)
@@ -259,29 +264,50 @@ def require_history(d):
               "get all of it with: git fetch --unshallow (in GitHub Actions, set fetch-depth: 0 in actions/checkout)", file=sys.stderr)
         sys.exit(2)
 
+def read_message(data, declared=""):
+    """(ways to read a name or a message of Git, whether it could be read): as the commit declares, which can be wrong, and as UTF-8 or, as a guess, Windows-1252."""
+    texts = []
+    for enc in dict.fromkeys((declared or "utf-8", "utf-8")):
+        try: texts.append(data.decode(enc))
+        except (LookupError, ValueError): pass  # LookupError: no such encoding
+    readable = bool(texts)
+    try: data.decode("utf-8")
+    except UnicodeDecodeError: texts.append(data.decode("cp1252", "replace"))
+    return texts, readable
+
 def audit_history(d, c):
     require_history(d)
     terms = [finder(t) for t in c["forbidden_terms"]]
     crud = "".join(map(chr, range(33))) + ".,:;<>\"\\'"  # Git drops these from the ends of a name (the dot, only in old versions)
     name, email = c["author_name"].strip(crud), c["author_email"].strip(crud)
-    bad = []
-    for line in git(d, "--no-replace-objects", "log", "--branches", "--tags", "--remotes", "--glob=refs/notes/*", "HEAD", "-z", "--format=%H%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%(trailers:only)%x1f%B").split("\x00"):
+    unreadable = "message cannot be read as text, so it was not fully checked"
+    bad, declared = [], []
+    for line in git_bytes(d, "--no-replace-objects", "log", "--branches", "--tags", "--remotes", "--glob=refs/notes/*", "HEAD", "-z", "--encoding=none", "--format=%H%x1f%e%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%(trailers:only)%x1f%B").split(b"\x00"):
         if not line.strip(): continue
-        h, an, ae, cn, ce, trailers, body = line.strip("\n").split("\x1f", 6)
-        if tuple(x.strip(crud) for x in (an, ae, cn, ce)) != (name, email, name, email):
+        h, enc, *who, trailers, message = line.strip(b"\n").split(b"\x1f", 7)
+        h, enc = h.decode(), enc.decode("ascii", "replace").strip()
+        bodies, readable = read_message(message, enc)
+        if not readable: bad.append((h[:8], unreadable))
+        elif enc and not message.isascii() and enc.lower() not in ("utf-8", "utf8"): declared.append(h[:8])
+        if tuple(read_message(x, enc)[0][0].strip(crud) for x in who) != (name, email, name, email):
             bad.append((h[:8], "author/committer differs from configured identity"))
-        rest = "\n".join(body.splitlines()[1:])  # message body, excluding the subject line
-        if trailers.strip() or re.search(r"^[A-Za-z-]+: .+@.+$", rest, re.M) or "co-" + "authored-by" in rest.lower() \
-                or re.match(r"\s*(co-" + r"authored|signed-off)-by\s*:", body, re.I):  # Git does not read a trailer in the subject
+        rests = ["\n".join(body.splitlines()[1:]) for body in bodies]  # message body, excluding the subject line
+        if trailers.strip() or any(re.search(r"^[A-Za-z-]+: .+@.+$", rest, re.M) or "co-" + "authored-by" in rest.lower() for rest in rests) \
+                or any(re.match(r"\s*(co-" + r"authored|signed-off)-by\s*:", body, re.I) for body in bodies):  # Git does not read a trailer in the subject
             bad.append((h[:8], "trailer or co-author line in message"))
-        if any(found(body, fold(body)) for found in terms):
+        if any(found(body, fold(body)) for found in terms for body in bodies):
             bad.append((h[:8], "forbidden term in message"))
-    for line in git(d, "--no-replace-objects", "for-each-ref", "refs/tags", "--format=%(objecttype)%1f%(refname:short)%1f%(taggername)%1f%(taggeremail)%1f%(contents)%00").split("\x00"):
-        kind, *rest = line.lstrip("\n").split("\x1f", 4)
-        if kind != "tag": continue  # a tag without a message of its own points straight at a commit
-        tag, tn, te, body = rest
+    if declared:
+        print(f"warning: {len(declared)} message(s) read in the encoding that the commit declares; if it declares a wrong one, "
+              f"a term with an accent can be missed: {', '.join(declared[:5])}", file=sys.stderr)
+    for line in git_bytes(d, "--no-replace-objects", "for-each-ref", "refs/tags", "--format=%(objecttype)%1f%(refname:short)%1f%(taggername)%1f%(taggeremail)%1f%(contents)%00").split(b"\x00"):
+        kind, *rest = line.lstrip(b"\n").split(b"\x1f", 4)
+        if kind != b"tag": continue  # a tag without a message of its own points straight at a commit
+        tag, tn, te = (read_message(x)[0][0] for x in rest[:3])
+        bodies, readable = read_message(rest[3])
+        if not readable: bad.append((tag, "tag " + unreadable))
         if (tn.strip(crud), te.strip(crud)) != (name, email): bad.append((tag, "tagger differs from configured identity"))
-        if any(found(body, fold(body)) for found in terms): bad.append((tag, "forbidden term in tag message"))
+        if any(found(body, fold(body)) for found in terms for body in bodies): bad.append((tag, "forbidden term in tag message"))
     return bad
 
 def main():

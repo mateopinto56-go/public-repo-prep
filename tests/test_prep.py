@@ -645,6 +645,57 @@ class Prep(unittest.TestCase):
         r = subprocess.run([sys.executable, "-X", "utf8=0", str(BIN), "scan", str(self.src), "--config", str(self.cfg)], capture_output=True, env={**os.environ, "LC_ALL": "C", "PYTHONCOERCECLOCALE": "0", "PYTHONIOENCODING": "utf-8"})
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertNotIn(b"Traceback", r.stderr)
 
+    def raw_object(self, repo, kind, data):
+        """An object written byte by byte: git commit would repair some of these."""
+        return subprocess.run(["git", "-C", str(repo), "hash-object", "-t", kind, "-w", "--stdin"], input=data, check=True, capture_output=True).stdout.decode().strip()
+
+    def test_audit_history_never_calls_clean_a_message_it_cannot_read(self):
+        self.cfg.write_text(json.dumps({"author_name": "Jane Doe", "author_email": "jane@example.com", "forbidden_terms": ["Garc\u00eda"]}))
+        repo, g = self.make_history(); tree = g("Jane Doe", "rev-parse", "HEAD^{tree}")
+        who = b"Jane Doe <jane@example.com> 1700000000 +0000"
+        term, other = "for Garc\u00eda\n", "for Pe\u00f1a\n"
+        cases = [  # encoding header, message, settings of the repository, what the audit says
+            ("ISO-8859-1", term.encode("latin-1"), {}, "forbidden term"),
+            ("ISO-8859-1", term.encode("latin-1"), {"i18n.commitEncoding": "ISO-8859-1"}, "forbidden term"),
+            ("", term.encode("utf-8"), {"i18n.logOutputEncoding": "ISO-8859-1"}, "forbidden term"),
+            ("", term.encode("latin-1"), {}, "forbidden term"),
+            ("", other.encode("latin-1"), {}, "cannot be read"),
+            ("ISO-8859-1", term.encode("utf-8"), {}, "forbidden term"),
+            ("UTF-8", term.encode("latin-1"), {}, "forbidden term"),
+            ("KOI8-R", term.encode("latin-1"), {}, "forbidden term"),
+            ("X-NONE", term.encode("latin-1"), {}, "forbidden term"),
+            ("X-NONE", other.encode("latin-1"), {}, "cannot be read"),
+            ("Shift_JIS", b"broken \x81\n", {}, "cannot be read"),
+            ("ISO-8859-1", other.encode("latin-1"), {}, None),
+            ("KOI8-R", "\u0420\u043e\u043c\u0430\n".encode("koi8-r"), {}, None),
+            ("", other.encode("utf-8"), {"i18n.commitEncoding": "ISO-8859-1"}, None),
+        ]
+        for n, (enc, message, settings, expected) in enumerate(cases):
+            with self.subTest(enc=enc, message=message, settings=settings):
+                header = b"encoding " + enc.encode() + b"\n" if enc else b""
+                g("Jane Doe", "update-ref", "refs/heads/case", self.raw_object(repo, "commit", b"tree " + tree.encode() + b"\nauthor " + who + b"\ncommitter " + who + b"\n" + header + b"\n" + message))
+                for k, v in settings.items(): g("Jane Doe", "config", k, v)
+                r = run("audit-history", repo, "--config", self.cfg)
+                for k in settings: g("Jane Doe", "config", "--unset", k)
+                self.assertNotIn("Traceback", r.stderr)
+                self.assertEqual(r.returncode, 1 if expected else 0, r.stdout + r.stderr); self.assertIn(expected or "history clean", r.stdout)
+                self.assertEqual("encoding that the commit declares" in r.stderr, enc in ("ISO-8859-1", "KOI8-R"), r.stderr)
+
+    def test_audit_history_reads_the_bytes_of_a_tag_message(self):
+        self.cfg.write_text(json.dumps({"author_name": "Jane Doe", "author_email": "jane@example.com", "forbidden_terms": ["Garc\u00eda"]}))
+        repo, g = self.make_history(); head = g("Jane Doe", "rev-parse", "HEAD")
+        for text, expected in (("Garc\u00eda", "v1 forbidden term"), ("Pe\u00f1a", "v1 tag message cannot be read")):
+            g("Jane Doe", "update-ref", "refs/tags/v1", self.raw_object(repo, "tag", b"object " + head.encode() + b"\ntype commit\ntag v1\ntagger Jane Doe <jane@example.com> 1700000000 +0000\n\n" + text.encode("latin-1") + b"\n"))
+            r = run("audit-history", repo, "--config", self.cfg); self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn(expected, r.stdout)
+
+    def test_export_writes_utf_8_whatever_the_git_settings_say(self):
+        self.cfg.write_text(json.dumps({"author_name": "Jos\u00e9 Doe", "author_email": "jane@example.com", "commit_message": "Versi\u00f3n"}))
+        env = {**os.environ, "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "i18n.commitEncoding", "GIT_CONFIG_VALUE_0": "ISO-8859-1"}
+        r = subprocess.run([sys.executable, str(BIN), "export", str(self.src), str(self.d / "out"), "--config", str(self.cfg)], capture_output=True, text=True, env=env)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertNotIn("changed the message", r.stderr)
+        raw = subprocess.run(["git", "-C", str(self.d / "out"), "cat-file", "commit", "HEAD"], capture_output=True).stdout
+        self.assertNotIn(b"\nencoding ", raw); self.assertIn("Versi\u00f3n".encode(), raw)
+
     def test_says_when_there_is_no_config(self):
         self.assertIn("no --config", run("scan", self.src).stderr); self.assertNotIn("no --config", run("scan", self.src, "--config", self.cfg).stderr)
 
