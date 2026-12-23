@@ -221,6 +221,10 @@ def commit_all(src, dest, message, env):
 def export(src, dest, c):
     src, dest = Path(src), Path(dest)
     require_dir(src)
+    try:
+        src.resolve(), dest.resolve()
+    except FileNotFoundError:
+        sys.exit("public-prep: the current directory no longer exists; use absolute paths")
     if any(p.exists() and p.samefile(src) for p in (dest.resolve(), *dest.resolve().parents)):
         print("public-prep: DEST must be outside SRC", file=sys.stderr)
         sys.exit(2)
@@ -377,8 +381,15 @@ def main():
         return 2
     if a.cmd == "scan":
         require_dir(a.paths[0])
+        os.chdir(a.paths[0])  # from inside, the answer is about this folder and not about the one we started in
+        try:
+            os.getcwd()
+        except OSError:
+            if not os.listdir():  # a deleted folder still looks like an empty one
+                print(f"public-prep: directory no longer exists, or is empty and its path cannot be read: {a.paths[0]}", file=sys.stderr)
+                return 2
         warn = []
-        hits = scan(a.paths[0], c, warn)
+        hits = scan(".", c, warn)
         for w in warn: print(f"warning: {w}", file=sys.stderr)
         print(f"note: {KNOWN}; " + ("export also runs gitleaks, which knows more" if shutil.which("gitleaks") else
               "gitleaks is not installed, so export will not look for more either"), file=sys.stderr)

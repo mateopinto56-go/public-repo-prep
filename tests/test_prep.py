@@ -27,6 +27,20 @@ class Prep(unittest.TestCase):
             self.assertNotIn("clean", r.stdout)
             self.assertNotIn("Traceback", r.stderr)
 
+    def test_deleted_working_directory_is_not_clean(self):
+        gone = self.d / "gone"
+        launch = "import os, sys; os.rmdir(sys.argv[1]); os.execv(sys.argv[2], sys.argv[2:])"  # delete it, then start there
+        for args, code, text in ((("scan", "."), 2, "no longer exists"), (("scan", "../src"), 0, "clean"), (("scan", self.src), 0, "clean"),
+                                 (("export", self.src, "out"), 1, "use absolute paths")):
+            gone.mkdir()
+            r = subprocess.run([sys.executable, "-c", launch, str(gone), sys.executable, str(BIN), *map(str, args)],
+                               capture_output=True, text=True, cwd=gone)
+            self.assertEqual(r.returncode, code, r.stdout + r.stderr); self.assertIn(text, r.stdout + r.stderr)
+            self.assertNotIn("Traceback", r.stderr); self.assertEqual("clean" in r.stdout, code == 0)
+        (self.src / "k.txt").write_text("key = AKI" + "AABCDEFGHIJKLMNOP\n")
+        r = subprocess.run([sys.executable, str(BIN), "scan", "src"], capture_output=True, text=True, cwd=self.d)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("k.txt:1: secret-looking", r.stdout)
+
     def test_export_rejects_missing_source(self):
         dest = self.d / "out_missing"
         r = run("export", self.d / "does-not-exist", dest, "--config", self.cfg)
