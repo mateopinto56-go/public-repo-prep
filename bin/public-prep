@@ -279,7 +279,7 @@ def audit_history(d, c):
     require_history(d)
     terms = [finder(t) for t in c["forbidden_terms"]]
     crud = "".join(map(chr, range(33))) + ".,:;<>\"\\'"  # Git drops these from the ends of a name (the dot, only in old versions)
-    name, email = c["author_name"].strip(crud), c["author_email"].strip(crud)
+    names, emails = ({v, v.strip(crud), v.strip(crud.replace(".", ""))} for v in (c["author_name"], c["author_email"]))  # what Git can store for them; what a commit carries is compared as it is
     unreadable = "message cannot be read as text, so it was not fully checked"
     bad, declared = [], []
     for line in git_bytes(d, "--no-replace-objects", "log", "--branches", "--tags", "--remotes", "--glob=refs/notes/*", "HEAD", "-z", "--encoding=none", "--format=%H%x1f%e%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%(trailers:only)%x1f%B").split(b"\x00"):
@@ -289,7 +289,8 @@ def audit_history(d, c):
         bodies, readable = read_message(message, enc)
         if not readable: bad.append((h[:8], unreadable))
         elif enc and not message.isascii() and enc.lower() not in ("utf-8", "utf8"): declared.append(h[:8])
-        if tuple(read_message(x, enc)[0][0].strip(crud) for x in who) != (name, email, name, email):
+        an, ae, cn, ce = (read_message(x, enc)[0][0] for x in who)
+        if not ({an, cn} <= names and {ae, ce} <= emails):
             bad.append((h[:8], "author/committer differs from configured identity"))
         rests = ["\n".join(body.splitlines()[1:]) for body in bodies]  # message body, excluding the subject line
         if trailers.strip() or any(re.search(r"^[A-Za-z-]+: .+@.+$", rest, re.M) or "co-" + "authored-by" in rest.lower() for rest in rests) \
@@ -306,7 +307,7 @@ def audit_history(d, c):
         tag, tn, te = (read_message(x)[0][0] for x in rest[:3])
         bodies, readable = read_message(rest[3])
         if not readable: bad.append((tag, "tag " + unreadable))
-        if (tn.strip(crud), te.strip(crud)) != (name, email): bad.append((tag, "tagger differs from configured identity"))
+        if tn not in names or te[1:-1] not in emails: bad.append((tag, "tagger differs from configured identity"))
         if any(found(body, fold(body)) for found in terms for body in bodies): bad.append((tag, "forbidden term in tag message"))
     return bad
 

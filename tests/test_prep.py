@@ -681,6 +681,23 @@ class Prep(unittest.TestCase):
                 self.assertEqual(r.returncode, 1 if expected else 0, r.stdout + r.stderr); self.assertIn(expected or "history clean", r.stdout)
                 self.assertEqual("encoding that the commit declares" in r.stderr, enc in ("ISO-8859-1", "KOI8-R"), r.stderr)
 
+    def test_audit_history_compares_the_identity_of_a_commit_as_it_is(self):
+        repo, g = self.make_history(); head, tree = g("Jane Doe", "rev-parse", "HEAD"), g("Jane Doe", "rev-parse", "HEAD^{tree}")
+        def audit(configured, name, email="jane@example.com"):
+            self.cfg.write_text(json.dumps({"author_name": configured, "author_email": "jane@example.com"}))
+            who = f"{name} <{email}> 1700000000 +0000"
+            for ref in ("refs/heads/main", "refs/heads/case"): g("Jane Doe", "update-ref", ref, self.raw_object(repo, "commit", f"tree {tree}\nauthor {who}\ncommitter {who}\n\none\n".encode()))
+            g("Jane Doe", "update-ref", "refs/tags/v1", self.raw_object(repo, "tag", f"object {head}\ntype commit\ntag v1\ntagger {who}\n\nrelease\n".encode()))
+            g("Jane Doe", "update-ref", "refs/heads/main", "refs/heads/case")
+            r = run("audit-history", repo, "--config", self.cfg); self.assertEqual(r.stderr, "")
+            return r.stdout
+        for name, email in (("Jane Doe.", "jane@example.com"), ("Jane Doe", "jane@example.com."), ('"Jane Doe"', "jane@example.com")):
+            out = audit("Jane Doe", name, email); self.assertIn("author/committer differs", out, name); self.assertIn("v1 tagger differs", out, name)
+        # the tag points to a commit of Jane Doe, so for the others only the tag and the new commit are looked at
+        for configured, name in (("Jane Doe Jr.", "Jane Doe Jr."), ("Jane Doe Jr.", "Jane Doe Jr"), (" Jane Doe Jr., ", "Jane Doe Jr."), (" Jane Doe, ", "Jane Doe")):
+            out = audit(configured, name); new = g("Jane Doe", "rev-parse", "--short=8", "main")
+            self.assertNotIn(f"{new} author/committer differs", out, name); self.assertNotIn("tagger differs", out, name)
+
     def test_audit_history_reads_the_bytes_of_a_tag_message(self):
         self.cfg.write_text(json.dumps({"author_name": "Jane Doe", "author_email": "jane@example.com", "forbidden_terms": ["Garc\u00eda"]}))
         repo, g = self.make_history(); head = g("Jane Doe", "rev-parse", "HEAD")
