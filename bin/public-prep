@@ -68,8 +68,7 @@ def load(cfg):
             if isinstance(default, str) and not isinstance(v, str):
                 bad(f"'{k}' must be a string")
         c.update(data)
-        c["forbidden_terms"] = [t.strip() for t in c["forbidden_terms"]]
-        if not all(map(fold, c["forbidden_terms"])): bad("'forbidden_terms' has an empty term")
+        if not all(fold(t.strip()) for t in c["forbidden_terms"]): bad("'forbidden_terms' has an empty term")
         for p in c["exclude"]:
             name = p.rstrip("/")
             if name in ("", ".", "..") or "/" in name or os.sep in name:
@@ -91,9 +90,12 @@ def fold(s):
     return re.sub(r"\s+", " ", s.lower())
 
 def finder(term):
-    """A test for a text and its fold(). It also looks for the term as it is: folding joins an accent to the letter before it, and that can hide the term."""
-    folded, plain, low = fold(term), re.compile(re.escape(term), re.I), term.lower()
-    return lambda text, text_folded: folded in text_folded or bool(plain.search(text)) or low in text.lower()
+    """A test for a text and its fold(). It also looks for the term as it is: folding joins an accent to the letter before it, and that can hide the term.
+    A space at an end of the term is the end of a word: " ai " is in "(AI)" and not in "said"."""
+    start, end, term = r"(?<!\w)" * term[:1].isspace(), r"(?!\w)" * term[-1:].isspace(), term.strip()
+    folded, plain, low = fold(term), re.compile(start + re.escape(term) + end, re.I), term.lower()
+    def has(x, text): return x in text and bool(not (start or end) or re.search(start + re.escape(x) + end, text))
+    return lambda text, text_folded: has(folded, text_folded) or bool(plain.search(text)) or has(low, text.lower())
 
 def readings(line):
     """A line as it is and, when it has them, with its JSON, HTML or URL escapes undone."""

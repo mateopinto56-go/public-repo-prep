@@ -34,6 +34,7 @@ bin/public-prep audit-history ../my-public-project --config prep.json
 
 - It exports the folder as it is on your disk, also files you never committed. It warns about submodules, and about files that your repository ignores but the new commit has.
 - A forbidden term is found with other capital letters, in both Unicode forms of an accent, and behind JSON, HTML or URL escapes. It is not found without its accent (`Garcia` for `García`), split between two lines, or inside base64, images and compressed files.
+- A space at an end of a forbidden term is the end of a word: `" ai "` finds `(AI)` and not `said`, and `"ai"` finds both.
 - A forbidden term with a hyphen is not found when the text has another dash: `acme-corp` does not find it with an en dash or a non-breaking hyphen (U+2011).
 - JSON, HTML and URL escapes are undone once, also for paths, addresses and keys. Not undone: an escape inside another one, Latin-1 URL escapes (`Garc%EDa`), octal ones (`\303\255`), `\u{ed}`, and any escape inside a file name (`Garc%C3%ADa.txt`).
 - It finds home folders and addresses with Latin, Greek or Cyrillic letters (`Ángel`, `josé@corp.test`). It does not find a macOS or Linux home folder whose user name starts with a letter of another script, such as Chinese or Arabic, or an address with such a letter next to the `@`, or whose domain ends in letters that are not A to Z, such as `.рф` or `.ελ`. In a file name the extension reads as part of the address, so `jane@example.com.mx` gives no warning when `jane@example.com` is allowed.

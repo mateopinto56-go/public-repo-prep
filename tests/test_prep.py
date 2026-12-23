@@ -635,9 +635,15 @@ class Prep(unittest.TestCase):
                 r = run("export", self.src, dest, "--config", self.cfg)
                 self.assertEqual(r.returncode, 2, r.stdout + r.stderr); self.assertNotIn("Traceback", r.stderr); self.assertFalse(dest.exists())
 
-    def test_spaces_around_a_forbidden_term_do_not_count(self):
-        self.cfg.write_text(json.dumps({"forbidden_terms": ["acme-corp "]})); (self.src / "a.txt").write_text("(acme-corp)\n")
-        self.assertEqual(run("scan", self.src, "--config", self.cfg).returncode, 1)
+    def test_a_space_at_an_end_of_a_forbidden_term_is_the_end_of_a_word(self):
+        repo, g = self.make_history(); tree, who = g("Jane Doe", "rev-parse", "HEAD^{tree}"), "Jane Doe <jane@example.com> 1700000000 +0000"
+        for term, text, code in (("acme-corp ", "(acme-corp)", 1), (" ai ", "use ai now", 1), (" ai ", "AI", 1), (" ai ", "(ai)", 1), (" ai ", "use\u00a0AI, now", 1), (" ai ", "he said it", 0),
+                                 (" ai ", "aid", 0), (" ai", "aid", 1), (" ai", "bonsai", 0), ("ai ", "bonsai", 1), (" garc\u00eda ", "de garci\u0301a, s", 1), ("ai", "said", 1)):
+            with self.subTest(term=term, text=text):
+                self.cfg.write_text(json.dumps({"forbidden_terms": [term]})); (self.src / "a.txt").write_text(text + "\n", encoding="utf-8")
+                r = run("scan", self.src, "--config", self.cfg); self.assertEqual(r.returncode, code, r.stdout + r.stderr)
+                g("Jane Doe", "update-ref", "refs/heads/case", self.raw_object(repo, "commit", f"tree {tree}\nauthor {who}\ncommitter {who}\n\n{text}\n".encode()))
+                r = run("audit-history", repo, "--config", self.cfg); self.assertEqual(r.returncode, code, r.stdout + r.stderr)
 
     def test_config_is_read_as_utf_8_in_any_locale(self):
         self.cfg.write_text(json.dumps({"forbidden_terms": ["Garc\u00eda"]}, ensure_ascii=False), encoding="utf-8")
