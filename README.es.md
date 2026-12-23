@@ -43,7 +43,7 @@ bin/public-prep audit-history ../my-public-project --config prep.json
   ```sh
   GIT_COMMITTER_DATE="2020-01-01T00:00:00Z" git -C ../my-public-project -c user.name="Jane Doe" -c user.email="jane@example.com" commit --amend --no-edit --no-gpg-sign --date="2020-01-01T00:00:00Z"
   ```
-- `audit-history` no lee los nombres de ramas y etiquetas, el texto de las notas de Git, los stashes, los reemplazos de `git replace` (un aviso dice si los hay) ni una etiqueta que apunta a otra. En un clon de una sola rama solo ve lo que se trajo. Un mensaje que no es UTF-8 válido se lee en la codificación que declara el commit, con un aviso, y como Windows-1252; si la declaración es falsa y no es ninguna de las dos, se puede pasar por alto un término con tilde.
+- `audit-history` no lee los nombres de ramas y etiquetas, el texto de las notas de Git, los stashes, los reemplazos de `git replace` (un aviso dice si los hay) ni una etiqueta que apunta a otra. En un clon de una sola rama solo ve lo que se trajo. No deshace escapes, ni lee la etiqueta que guarda dentro el commit que fusiona una etiqueta firmada.
 - Un resultado limpio no prueba que no quede nada privado: lee la copia antes de subirla.
 
 ## Pruebas

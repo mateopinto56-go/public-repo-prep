@@ -43,7 +43,7 @@ bin/public-prep audit-history ../my-public-project --config prep.json
   ```sh
   GIT_COMMITTER_DATE="2020-01-01T00:00:00Z" git -C ../my-public-project -c user.name="Jane Doe" -c user.email="jane@example.com" commit --amend --no-edit --no-gpg-sign --date="2020-01-01T00:00:00Z"
   ```
-- `audit-history` does not read the names of branches and tags, the text of Git notes, stashes, the replacements of `git replace` (a warning says when there are any), or a tag that points to another tag. In a single-branch clone it only sees what was fetched. A message that is not valid UTF-8 is read in the encoding the commit declares, with a warning, and as Windows-1252; if the declaration is wrong and it is neither, a term with an accent can be missed.
+- `audit-history` does not read the names of branches and tags, the text of Git notes, stashes, the replacements of `git replace` (a warning says when there are any), or a tag that points to another tag. In a single-branch clone it only sees what was fetched. It does not undo escapes, nor read the tag that a merge of a signed tag keeps inside its commit.
 - A clean result is not proof that nothing private is left: read the copy before you push it.
 
 ## Tests

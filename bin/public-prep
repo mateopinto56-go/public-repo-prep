@@ -15,7 +15,7 @@
       no forbidden terms in messages. Annotated tags: the same identity and no forbidden terms.
 Config (JSON): see examples/prep.example.json. Nothing is ever pushed.
 """
-import argparse, fnmatch, html, json, os, re, shutil, subprocess, sys, unicodedata
+import argparse, encodings, fnmatch, functools, html, json, os, pkgutil, re, shutil, subprocess, sys, unicodedata
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -265,16 +265,28 @@ def require_history(d):
               "get all of it with: git fetch --unshallow (in GitHub Actions, set fetch-depth: 0 in actions/checkout)", file=sys.stderr)
         sys.exit(2)
 
+@functools.lru_cache(None)
+def every_encoding():
+    """The encodings of Python that write the letters A to Z as ASCII does, as Git needs."""
+    out = []
+    for enc in (m.name for m in pkgutil.iter_modules(encodings.__path__)):
+        try:
+            if "escape" not in enc and b"az".decode(enc, "replace") == "az": out.append(enc)
+        except (LookupError, ValueError): pass
+    return out
+
 def read_message(data, declared=""):
-    """(ways to read a name or a message of Git, whether it could be read): as the commit declares, which can be wrong, and as UTF-8 or, as a guess, Windows-1252."""
+    """(ways to read a name or a message of Git, guesses, whether it could be read): as the commit declares and as UTF-8.
+    The declaration can be missing or wrong, so what is not UTF-8, or has the marks of a 7-bit encoding, is also read in every other one."""
     texts = []
     for enc in dict.fromkeys((declared or "utf-8", "utf-8")):
         try: texts.append(data.decode(enc))
         except (LookupError, ValueError): pass  # LookupError: no such encoding
     readable = bool(texts)
-    try: data.decode("utf-8")
-    except UnicodeDecodeError: texts.append(data.decode("cp1252", "replace"))
-    return texts, readable
+    try: data.decode("utf-8"); guess = re.search(rb"\x1b|~\{|\+[A-Za-z0-9+/]{2}", data)
+    except UnicodeDecodeError: guess = True
+    guesses = {data.decode(enc, "replace") for enc in every_encoding()} if guess else ()
+    return texts or [data.decode("cp1252", "replace")], guesses, readable
 
 def raw_messages(d, hashes):
     """{hash: (declared encoding, message)} with the bytes of each commit: git log converts them first, and a wrong declaration changes the text."""
@@ -294,15 +306,16 @@ def audit_history(d, c):
     crud = "".join(map(chr, range(33))) + ".,:;<>\"\\'"  # Git drops these from the ends of a name (the dot, only in old versions)
     names, emails = ({v, v.strip(crud), v.strip(crud.replace(".", ""))} for v in (c["author_name"], c["author_email"]))  # what Git can store for them; what a commit carries is compared as it is
     unreadable = "message cannot be read as text, so it was not fully checked"
-    bad, declared = [], []
+    guessed = " (read in an encoding that is not the declared one)"
+    bad = []
+    def has_term(texts): return any(found(text, fold(text)) for found in terms for text in texts)
     log = git_bytes(d, "--no-replace-objects", "log", "--branches", "--tags", "--remotes", "--glob=refs/notes/*", "HEAD", "-z", "--format=%H%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%(trailers:only)").split(b"\x00")
     log = [line.strip(b"\n").split(b"\x1f", 5) for line in log if line.strip()]
     raw = raw_messages(d, [line[0] for line in log])
     for h, *who, trailers in log:
         (enc, message), h = raw[h], h.decode()
-        bodies, readable = read_message(message, enc)
+        bodies, guesses, readable = read_message(message, enc)
         if not readable: bad.append((h[:8], unreadable))
-        elif enc and not message.isascii() and enc.lower() not in ("utf-8", "utf8"): declared.append(h[:8])
         an, ae, cn, ce = (read_message(x)[0][0] for x in who)
         if not ({an, cn} <= names and {ae, ce} <= emails):
             bad.append((h[:8], "author/committer differs from configured identity"))
@@ -310,21 +323,19 @@ def audit_history(d, c):
         if trailers.strip() or any(re.search(r"^[A-Za-z-]+: .+@.+$", rest, re.M) or "co-" + "authored-by" in rest.lower() for rest in rests) \
                 or any(re.match(r"\s*(co-" + r"authored|signed-off)-by\s*:", body, re.I) for body in bodies):  # Git does not read a trailer in the subject
             bad.append((h[:8], "trailer or co-author line in message"))
-        if any(found(body, fold(body)) for found in terms for body in bodies):
-            bad.append((h[:8], "forbidden term in message"))
+        if has_term(bodies): bad.append((h[:8], "forbidden term in message"))
+        elif has_term(guesses): bad.append((h[:8], "forbidden term in message" + guessed))
     if git(d, "for-each-ref", "--count=1", "refs/replace"):
         print("warning: this repository has refs/replace, which are not checked: git push --mirror would publish them", file=sys.stderr)
-    if declared:
-        print(f"warning: {len(declared)} message(s) read in the encoding that the commit declares; if it declares a wrong one, "
-              f"a term with an accent can be missed: {', '.join(declared[:5])}", file=sys.stderr)
     for line in git_bytes(d, "--no-replace-objects", "for-each-ref", "refs/tags", "--format=%(objecttype)%1f%(refname:short)%1f%(taggername)%1f%(taggeremail)%1f%(contents)%00").split(b"\x00"):
         kind, *rest = line.lstrip(b"\n").split(b"\x1f", 4)
         if kind != b"tag": continue  # a tag without a message of its own points straight at a commit
         tag, tn, te = (read_message(x)[0][0] for x in rest[:3])
-        bodies, readable = read_message(rest[3])
+        bodies, guesses, readable = read_message(rest[3])
         if not readable: bad.append((tag, "tag " + unreadable))
         if tn not in names or te[1:-1] not in emails: bad.append((tag, "tagger differs from configured identity"))
-        if any(found(body, fold(body)) for found in terms for body in bodies): bad.append((tag, "forbidden term in tag message"))
+        if has_term(bodies): bad.append((tag, "forbidden term in tag message"))
+        elif has_term(guesses): bad.append((tag, "forbidden term in tag message" + guessed))
     return bad
 
 def main():

@@ -650,7 +650,7 @@ class Prep(unittest.TestCase):
         return subprocess.run(["git", "-C", str(repo), "hash-object", "-t", kind, "-w", "--stdin"], input=data, check=True, capture_output=True).stdout.decode().strip()
 
     def test_audit_history_never_calls_clean_a_message_it_cannot_read(self):
-        self.cfg.write_text(json.dumps({"author_name": "Jane Doe", "author_email": "jane@example.com", "forbidden_terms": ["Garc\u00eda"]}))
+        self.cfg.write_text(json.dumps({"author_name": "Jane Doe", "author_email": "jane@example.com", "forbidden_terms": ["Garc\u00eda", "\u0420\u043e\u043c\u0430\u0448\u043a\u0430", "\u82b1\u5c4b"]}))
         repo, g = self.make_history(); tree = g("Jane Doe", "rev-parse", "HEAD^{tree}")
         who = b"Jane Doe <jane@example.com> 1700000000 +0000"
         term, other = "for Garc\u00eda\n", "for Pe\u00f1a\n"
@@ -666,6 +666,9 @@ class Prep(unittest.TestCase):
             ("X-NONE", term.encode("latin-1"), {}, "forbidden term"),
             ("X-NONE", other.encode("latin-1"), {}, "cannot be read"),
             ("ISO-8859-1", "for \u82b1\u5c4b Garc\u00eda\n".encode("utf-8"), {}, "forbidden term"),
+            *((declared, "for \u0420\u043e\u043c\u0430\u0448\u043a\u0430\n".encode(real), settings, "forbidden term") for real in ("koi8-r", "cp1251", "iso8859-5")
+              for declared in ("", "ISO-8859-1") for settings in ({}, {"i18n.commitEncoding": "ISO-8859-1"})),
+            *((declared, "for \u82b1\u5c4b\n".encode(real), {}, "forbidden term") for real in ("shift_jis", "euc_jp", "iso2022_jp", "gb18030", "utf-7", "hz") for declared in ("", "ISO-8859-1")),
             ("Shift_JIS", b"broken \x81\n", {}, "cannot be read"),
             ("ISO-8859-1", other.encode("latin-1"), {}, None),
             ("KOI8-R", "\u0420\u043e\u043c\u0430\n".encode("koi8-r"), {}, None),
@@ -680,7 +683,6 @@ class Prep(unittest.TestCase):
                 for k in settings: g("Jane Doe", "config", "--unset", k)
                 self.assertNotIn("Traceback", r.stderr)
                 self.assertEqual(r.returncode, 1 if expected else 0, r.stdout + r.stderr); self.assertIn(expected or "history clean", r.stdout)
-                self.assertEqual("encoding that the commit declares" in r.stderr, enc in ("ISO-8859-1", "KOI8-R"), r.stderr)
 
     def test_audit_history_compares_the_identity_of_a_commit_as_it_is(self):
         repo, g = self.make_history(); head, tree = g("Jane Doe", "rev-parse", "HEAD"), g("Jane Doe", "rev-parse", "HEAD^{tree}")
