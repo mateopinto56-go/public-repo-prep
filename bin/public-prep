@@ -178,8 +178,8 @@ def scan(root, c, warn=None):
 
 UTF8 = ("-c", "i18n.commitEncoding=UTF-8", "-c", "i18n.logOutputEncoding=UTF-8")  # a setting of the user could turn an accent into something else
 
-def git_bytes(d, *args, env=None):
-    return subprocess.run(["git", "-C", str(d), *UTF8, *args], capture_output=True, check=True, env=env).stdout
+def git_bytes(d, *args, env=None, data=None):
+    return subprocess.run(["git", "-C", str(d), *UTF8, *args], input=data, capture_output=True, check=True, env=env).stdout
 
 def git(d, *args, env=None):
     return git_bytes(d, *args, env=env).decode("utf-8", "replace")  # not for a check: use read_message, which says when it cannot be read
@@ -276,6 +276,18 @@ def read_message(data, declared=""):
     except UnicodeDecodeError: texts.append(data.decode("cp1252", "replace"))
     return texts, readable
 
+def raw_messages(d, hashes):
+    """{hash: (declared encoding, message)} with the bytes of each commit: git log converts them first, and a wrong declaration changes the text."""
+    data, out, at = git_bytes(d, "--no-replace-objects", "cat-file", "--batch", data=b"".join(h + b"\n" for h in hashes)), {}, 0
+    while at < len(data):
+        start = data.index(b"\n", at) + 1
+        h, _, size = data[at:start].split()
+        head, _, message = data[start:start + int(size)].partition(b"\n\n")
+        enc = re.search(rb"^encoding (.+)$", head, re.M)
+        out[h] = (enc[1].decode("ascii", "replace").strip() if enc else "", message)
+        at = start + int(size) + 1
+    return out
+
 def audit_history(d, c):
     require_history(d)
     terms = [finder(t) for t in c["forbidden_terms"]]
@@ -283,14 +295,15 @@ def audit_history(d, c):
     names, emails = ({v, v.strip(crud), v.strip(crud.replace(".", ""))} for v in (c["author_name"], c["author_email"]))  # what Git can store for them; what a commit carries is compared as it is
     unreadable = "message cannot be read as text, so it was not fully checked"
     bad, declared = [], []
-    for line in git_bytes(d, "--no-replace-objects", "log", "--branches", "--tags", "--remotes", "--glob=refs/notes/*", "HEAD", "-z", "--encoding=none", "--format=%H%x1f%e%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%(trailers:only)%x1f%B").split(b"\x00"):
-        if not line.strip(): continue
-        h, enc, *who, trailers, message = line.strip(b"\n").split(b"\x1f", 7)
-        h, enc = h.decode(), enc.decode("ascii", "replace").strip()
+    log = git_bytes(d, "--no-replace-objects", "log", "--branches", "--tags", "--remotes", "--glob=refs/notes/*", "HEAD", "-z", "--format=%H%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%(trailers:only)").split(b"\x00")
+    log = [line.strip(b"\n").split(b"\x1f", 5) for line in log if line.strip()]
+    raw = raw_messages(d, [line[0] for line in log])
+    for h, *who, trailers in log:
+        (enc, message), h = raw[h], h.decode()
         bodies, readable = read_message(message, enc)
         if not readable: bad.append((h[:8], unreadable))
         elif enc and not message.isascii() and enc.lower() not in ("utf-8", "utf8"): declared.append(h[:8])
-        an, ae, cn, ce = (read_message(x, enc)[0][0] for x in who)
+        an, ae, cn, ce = (read_message(x)[0][0] for x in who)
         if not ({an, cn} <= names and {ae, ce} <= emails):
             bad.append((h[:8], "author/committer differs from configured identity"))
         rests = ["\n".join(body.splitlines()[1:]) for body in bodies]  # message body, excluding the subject line

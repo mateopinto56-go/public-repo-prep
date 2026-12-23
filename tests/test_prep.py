@@ -665,6 +665,7 @@ class Prep(unittest.TestCase):
             ("KOI8-R", term.encode("latin-1"), {}, "forbidden term"),
             ("X-NONE", term.encode("latin-1"), {}, "forbidden term"),
             ("X-NONE", other.encode("latin-1"), {}, "cannot be read"),
+            ("ISO-8859-1", "for \u82b1\u5c4b Garc\u00eda\n".encode("utf-8"), {}, "forbidden term"),
             ("Shift_JIS", b"broken \x81\n", {}, "cannot be read"),
             ("ISO-8859-1", other.encode("latin-1"), {}, None),
             ("KOI8-R", "\u0420\u043e\u043c\u0430\n".encode("koi8-r"), {}, None),
