@@ -4,8 +4,9 @@
   public-prep scan DIR [--config prep.json]
       Report (text files only; binaries are skipped with a warning) forbidden terms, personal absolute paths, foreign e-mail addresses and six kinds of secret
       (AWS access key IDs, GitHub tokens, long sk- API keys, Stripe live keys, Slack tokens, private key blocks, also PGP). Skips .git, .env and the excluded globs.
+      Exit code: 0 clean, 1 problems, 2 no text file was checked or wrong usage.
   public-prep export SRC DEST [--config prep.json]
-      Scan SRC; if it is clean, copy it to DEST (always skipping .git and .env, in any capitals, plus the excluded globs) and create ONE
+      Scan SRC; if no problem is found, copy it to DEST (always skipping .git and .env, in any capitals, plus the excluded globs) and create ONE
       commit with the configured author/committer and message. If the scan finds anything it stops and creates nothing.
       Each glob is compared with one file or folder name; a path such as private/* is an error. Global git hooks and ignore rules
       still apply; if the new commit then does not pass audit-history, export fails and leaves the copy there.
@@ -127,7 +128,7 @@ def read_texts(p):
     # UTF-32, or UTF-16 without a byte order mark: the patterns may miss what it says
     return texts, binary if "\0" in texts[0] else None
 
-def scan(root, c, warn=None):
+def scan(root, c, warn=None, checked=None):
     root = Path(root)
     terms = [(t, finder(t)) for t in c["forbidden_terms"]]
     allowed = {nfc(e).lower() for e in c["allowed_emails"] + [c["author_email"]]}
@@ -164,6 +165,7 @@ def scan(root, c, warn=None):
         except OSError:
             hits.append((str(rel), 0, "file cannot be read, so it was not checked")); continue
         if warning and warn is not None: warn.append(f"{warning}: {rel}")
+        if texts and "\0" not in texts[0] and checked is not None: checked.append(rel)
         for n, line in (x for text in texts for x in enumerate(text.splitlines(), 1)):
             said = readings(line)
             folded_said = [fold(s) for s in said] if terms else []
@@ -388,13 +390,16 @@ def main():
             if not os.listdir():  # a deleted folder still looks like an empty one
                 print(f"public-prep: directory no longer exists, or is empty and its path cannot be read: {a.paths[0]}", file=sys.stderr)
                 return 2
-        warn = []
-        hits = scan(".", c, warn)
+        warn, checked = [], []
+        hits = scan(".", c, warn, checked)
         for w in warn: print(f"warning: {w}", file=sys.stderr)
         print(f"note: {KNOWN}; " + ("export also runs gitleaks, which knows more" if shutil.which("gitleaks") else
               "gitleaks is not installed, so export will not look for more either"), file=sys.stderr)
         for h in hits: print("%s:%d: %s" % h)
-        print("clean" if not hits else f"{len(hits)} problem(s)")
+        if not hits and not checked:
+            print(f"public-prep: no text file was checked in {a.paths[0]} (empty, all excluded or all binary)", file=sys.stderr)
+            return 2
+        print("clean" if not hits else f"{len(hits)} problem(s)", f"({len(checked)} text file(s) checked)")
         return 1 if hits else 0
     if a.cmd == "export":
         export(a.paths[0], a.paths[1], c); return 0

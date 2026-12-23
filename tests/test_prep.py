@@ -19,6 +19,22 @@ class Prep(unittest.TestCase):
     def test_scan_clean(self):
         self.assertEqual(run("scan", self.src, "--config", self.cfg).returncode, 0)
 
+    def test_scan_says_how_many_files_it_checked(self):
+        (self.src / "node_modules").mkdir(); (self.src / "node_modules" / "x.js").write_text("1\n")
+        (self.src / "logo.bin").write_bytes(bytes(range(256)))
+        r = run("scan", self.src, "--config", self.cfg)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn("clean (1 text file(s) checked)", r.stdout)
+
+    def test_scan_that_checked_no_file_is_not_clean(self):
+        (self.src / "main.py").unlink()
+        for name in (None, "node_modules", "logo.bin"):  # empty, then everything excluded, then only a binary
+            with self.subTest(name):
+                if name == "node_modules": (self.src / name).mkdir(); (self.src / name / "x.js").write_text("1\n")
+                if name == "logo.bin": (self.src / name).write_bytes(bytes(range(256)))
+                r = run("scan", self.src, "--config", self.cfg)
+                self.assertEqual(r.returncode, 2, r.stdout + r.stderr); self.assertIn("no text file was checked", r.stderr)
+                self.assertNotIn("clean", r.stdout)
+
     def test_scan_rejects_missing_and_file_paths(self):
         for target in (self.d / "does-not-exist", self.src / "main.py"):
             r = run("scan", target, "--config", self.cfg)
@@ -130,11 +146,13 @@ class Prep(unittest.TestCase):
                 self.assertFalse(dest.exists())
 
     def test_text_in_an_unsupported_encoding_gives_a_warning(self):
+        (self.src / "main.py").unlink()  # then nothing was checked
         for enc in ("utf-32", "utf-16-le"):  # utf-16-le: no byte order mark
             with self.subTest(enc):
                 (self.src / "notes.txt").write_bytes(("key = AKI" + "AABCDEFGHIJKLMNOP\n").encode(enc))
                 r = run("scan", self.src, "--config", self.cfg)
                 self.assertIn("not analyzed (binary): notes.txt", r.stderr)
+                self.assertEqual(r.returncode, 2, r.stdout + r.stderr); self.assertNotIn("clean", r.stdout)
 
     def test_a_false_utf_16_mark_does_not_hide_a_secret(self):
         text = b"key = AKI" + b"AABCDEFGHIJKLMNOP\n"
