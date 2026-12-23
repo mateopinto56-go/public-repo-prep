@@ -728,9 +728,11 @@ class Prep(unittest.TestCase):
             r = run("audit-history", repo, "--config", self.cfg); self.assertEqual((r.returncode, r.stderr), (code, ""), r.stdout); self.assertIn(expected, r.stdout)
 
     def test_a_git_setting_does_not_hide_a_trailer(self):
-        repo, g = self.make_history(); g("Jane Doe", "commit", "-q", "--allow-empty", "-m", "fix\n\nReviewed: Bob")
-        for k, v in (("core.abbrev", "12"), ("trailer.separators", "="), ("core.commentChar", "R")):  # the first one changes nothing
-            with self.subTest(k):
+        repo, g = self.make_history(); tree, who = g("Jane Doe", "rev-parse", "HEAD^{tree}"), "Jane Doe <jane@example.com> 1700000000 +0000"
+        for k, v, line in (("core.abbrev", "12", "Reviewed: Bob"), ("trailer.separators", "=", "Reviewed: Bob"), ("core.commentChar", "R", "Reviewed: Bob"),  # the first setting changes nothing
+                           ("trailer.separators", "=", "Reviewed=Bob"), ("core.commentChar", ";", "; note\nReviewed: Bob")):  # the last two are trailers only with the setting
+            with self.subTest(k, line=line):
+                g("Jane Doe", "update-ref", "refs/heads/case", self.raw_object(repo, "commit", f"tree {tree}\nauthor {who}\ncommitter {who}\n\nfix\n\n{line}\n".encode()))
                 g("Jane Doe", "config", k, v); r = run("audit-history", repo, "--config", self.cfg); g("Jane Doe", "config", "--unset", k)
                 self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("trailer or co-author line", r.stdout)
 

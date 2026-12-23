@@ -179,8 +179,7 @@ def scan(root, c, warn=None):
     return hits
 
 SETTINGS = ("-c", "i18n.commitEncoding=UTF-8", "-c", "i18n.logOutputEncoding=UTF-8",  # a setting of the user could turn an accent into something else,
-            "-c", "log.showSignature=false",  # put the output of gpg before each commit,
-            "-c", "trailer.separators=:", "-c", "core.commentChar=#")  # or hide a trailer
+            "-c", "log.showSignature=false")  # or put the output of gpg before each commit
 
 def git_bytes(d, *args, env=None, data=None):
     return subprocess.run(["git", "-C", str(d), *SETTINGS, *args], input=data, capture_output=True, check=True, env=env).stdout
@@ -321,10 +320,14 @@ def audit_history(d, c):
     guessed = " (read in an encoding that is not the declared one)"
     bad = []
     def has_term(texts): return any(found(text, fold(text)) for found in terms for text in texts)
-    log = git_bytes(d, "--no-replace-objects", "log", "--branches", "--tags", "--remotes", "--glob=refs/notes/*", "HEAD", "-z", "--format=%H%x00%an%x00%ae%x00%cn%x00%ce%x00%B%x00%(trailers:only)").split(b"\x00")
+    refs = "--no-replace-objects", "log", "--branches", "--tags", "--remotes", "--glob=refs/notes/*", "HEAD", "-z"
+    log = git_bytes(d, *refs, "--format=%H%x00%an%x00%ae%x00%cn%x00%ce%x00%B%x00%(trailers:only)").split(b"\x00")
     log = list(zip(*[iter(log)] * 7))
+    usual = git_bytes(d, "-c", "trailer.separators=:", "-c", "core.commentChar=#", *refs, "--format=%H%x00%(trailers:only)").split(b"\x00")
+    usual = dict(zip(usual[::2], usual[1::2]))  # the settings of the user can add trailers, but also hide the usual ones
     raw = raw_messages(d, [line[0] for line in log])
     for h, *who, by_git, trailers in log:
+        trailers += usual[h]
         (enc, message), h = raw[h], h.decode()
         bodies, guesses, readable = read_message(message, enc, by_git)
         if not readable: bad.append((h[:8], unreadable))
