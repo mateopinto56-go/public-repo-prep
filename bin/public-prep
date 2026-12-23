@@ -298,6 +298,8 @@ def audit_history(d, c):
             bad.append((h[:8], "trailer or co-author line in message"))
         if any(found(body, fold(body)) for found in terms for body in bodies):
             bad.append((h[:8], "forbidden term in message"))
+    if git(d, "for-each-ref", "--count=1", "refs/replace"):
+        print("warning: this repository has refs/replace, which are not checked: git push --mirror would publish them", file=sys.stderr)
     if declared:
         print(f"warning: {len(declared)} message(s) read in the encoding that the commit declares; if it declares a wrong one, "
               f"a term with an accent can be missed: {', '.join(declared[:5])}", file=sys.stderr)

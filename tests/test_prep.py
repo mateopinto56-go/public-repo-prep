@@ -492,10 +492,10 @@ class Prep(unittest.TestCase):
         old = g("Jane Doe", "rev-parse", "HEAD~1"); tree = g("Jane Doe", "rev-parse", "HEAD~1^{tree}")
         g("Jane Doe", "replace", old, g("Jane Doe", "commit-tree", tree, "-m", "one"))
         r = run("audit-history", repo, "--config", self.cfg)
-        self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("author/committer differs", r.stdout)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("author/committer differs", r.stdout); self.assertIn("refs/replace, which are not checked", r.stderr)
 
     def test_audit_history_reads_the_commits_of_git_notes(self):
-        repo, g = self.make_history()
+        repo, g = self.make_history(); self.assertNotIn("refs/replace", run("audit-history", repo, "--config", self.cfg).stderr)
         g("Jane Doe", "notes", "add", "-m", "note"); self.assertEqual(run("audit-history", repo, "--config", self.cfg).returncode, 0)
         g("Other", "notes", "--ref", "team/review", "add", "-m", "note")
         r = run("audit-history", repo, "--config", self.cfg); self.assertEqual(r.returncode, 1, r.stdout); self.assertIn("author/committer differs", r.stdout)
