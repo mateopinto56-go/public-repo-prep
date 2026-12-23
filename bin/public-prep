@@ -102,7 +102,8 @@ def readings(line):
     """A line as it is and, when it has them, with its JSON, HTML or URL escapes undone."""
     out = [line]
     if "\\" in line: out.append(re.sub(r"\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})", lambda m: chr(int(m[1] or m[2], 16)), line).replace("\\/", "/"))
-    if "&" in line: out.append(html.unescape(line))
+    if "&" in line:  # without the numbers that are too long for a character: int() refuses them
+        out.append(html.unescape(re.sub(r"&#0*([1-9][0-9]{7,}|(?=[0-9]))", lambda m: "\ufffd" if m[1] else "&#", line)))
     if "%" in line: out.append(unquote(line))
     return out
 
@@ -214,7 +215,7 @@ def commit_all(src, dest, message, env):
             print(f"warning: committed, although the source repository ignores it: {'the whole folder' if name == './' else name}", file=sys.stderr)
     tree = git(dest, "write-tree", env=env).strip()
     git(dest, "commit", "-q", "--no-gpg-sign", "-m", message, env=env)
-    for name in git(dest, "diff-tree", "-r", "-z", "--name-only", tree, "HEAD", env=env).split("\0")[:-1]:
+    for name in git(dest, "diff-tree", "-r", "-z", "--name-only", tree, "HEAD", "--", env=env).split("\0")[:-1]:
         print(f"warning: a Git hook changed the commit, so this was changed after the scan: {name}", file=sys.stderr)
     said = git(dest, "log", "-1", "--format=%B", env=env).strip()
     if said.split() != message.split():
@@ -321,15 +322,15 @@ def audit_history(d, c):
     require_history(d)
     terms = [finder(t) for t in c["forbidden_terms"]]
     crud = "".join(map(chr, range(33))) + ".,:;<>\"\\'"  # Git drops these from the ends of a name (the dot, only in old versions)
-    names, emails = ({v, v.strip(crud), v.strip(crud.replace(".", ""))} for v in (c["author_name"], c["author_email"]))  # what Git can store for them; what a commit carries is compared as it is
+    names, emails = ({v, *(re.sub(r"[<>\n]", "", v.strip(x)) for x in (crud, crud.replace(".", "")))} for v in (c["author_name"], c["author_email"]))  # what Git can store for them; what a commit carries is compared as it is
     unreadable = "message cannot be read in its encoding, so it was not fully checked"
     guessed = " (read in an encoding that is not the declared one)"
     bad = []
     def has_term(texts): return any(found(text, fold(text)) for found in terms for text in texts)
     refs = "--no-replace-objects", "log", "--branches", "--tags", "--remotes", "--glob=refs/notes/*", "HEAD", "-z"
-    log = git_bytes(d, *refs, "--format=%H%x00%an%x00%ae%x00%cn%x00%ce%x00%B%x00%(trailers:only)").split(b"\x00")
+    log = git_bytes(d, *refs, "--format=%H%x00%an%x00%ae%x00%cn%x00%ce%x00%B%x00%(trailers:only)", "--").split(b"\x00")
     log = list(zip(*[iter(log)] * 7))
-    usual = git_bytes(d, "-c", "trailer.separators=:", "-c", "core.commentChar=#", *refs, "--format=%H%x00%(trailers:only)").split(b"\x00")
+    usual = git_bytes(d, "-c", "trailer.separators=:", "-c", "core.commentChar=#", *refs, "--format=%H%x00%(trailers:only)", "--").split(b"\x00")
     usual = dict(zip(usual[::2], usual[1::2]))  # the settings of the user can add trailers, but also hide the usual ones
     raw = raw_messages(d, [line[0] for line in log])
     for h, *who, by_git, trailers in log:

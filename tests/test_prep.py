@@ -832,6 +832,25 @@ class Prep(unittest.TestCase):
                 r = run("scan", self.src, "--config", self.cfg)
                 self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("data.json:1:", r.stdout)
 
+    def test_a_number_too_long_to_be_a_character_is_not_an_error(self):
+        for text, code in (("&#" + "1" * 5000 + ";", 0), ("&#" + "0" * 5000 + "64;", 0), ("jane&#" + "0" * 5000 + "64;corp.test", 1), ("jane&#0;" + "x", 0)):
+            with self.subTest(text[:8] + text[-12:]):
+                (self.src / "page.html").write_text(text + "\n")
+                r = run("scan", self.src, "--config", self.cfg)
+                self.assertEqual(r.returncode, code, r.stdout[-300:] + r.stderr[-300:]); self.assertNotIn("Traceback", r.stderr)
+
+    def test_a_folder_called_head_is_not_taken_for_the_commit(self):
+        (self.src / "HEAD").mkdir(); (self.src / "HEAD" / "a.txt").write_text("x\n")
+        r = run("export", self.src, self.d / "out", "--config", self.cfg)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn("exported", r.stdout)
+        r = run("audit-history", self.d / "out", "--config", self.cfg)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn("history clean", r.stdout)
+
+    def test_export_accepts_the_name_that_git_stores_for_yours(self):
+        self.cfg.write_text(json.dumps({**json.loads(self.cfg.read_text()), "author_name": "Jane <JD> Doe"}))
+        r = run("export", self.src, self.d / "out", "--config", self.cfg)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn("exported", r.stdout)
+
     def test_a_url_that_ends_in_users_is_not_a_windows_path(self):
         for text in ('return "redirect:/users/" + id', "http://users/v1/list", "https://users/", "route:/users/:id", '"GET:/users/"'):
             with self.subTest(text):
