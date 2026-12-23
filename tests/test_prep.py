@@ -710,6 +710,17 @@ class Prep(unittest.TestCase):
             out = audit(configured, name); new = g("Jane Doe", "rev-parse", "--short=8", "main")
             self.assertNotIn(f"{new} author/committer differs", out, name); self.assertNotIn("tagger differs", out, name)
 
+    @unittest.skipIf(os.name == "nt", "the fake gpg is a shell script")
+    def test_audit_history_does_not_depend_on_log_show_signature(self):
+        repo, g = self.make_history(); tree, who = g("Jane Doe", "rev-parse", "HEAD^{tree}"), "Jane Doe <jane@example.com> 1700000000 +0000"
+        gpg = self.d / "gpg"; gpg.write_text("#!/bin/sh\necho 'gpg: Good signature from Somebody' >&2\necho '[GNUPG:] GOODSIG 1 Somebody'\n"); gpg.chmod(0o755)
+        g("Jane Doe", "config", "gpg.program", str(gpg)); g("Jane Doe", "config", "log.showSignature", "true")
+        signature = "gpgsig -----BEGIN PGP SIGNATURE-----\n \n x\n -----END PGP SIGNATURE-----\n"
+        for message, code, expected in (("one", 0, "history clean"), ("for acme-corp", 1, "forbidden term in message")):
+            g("Jane Doe", "update-ref", "refs/heads/case", self.raw_object(repo, "commit", f"tree {tree}\nauthor {who}\ncommitter {who}\n{signature}\n{message}\n".encode()))
+            self.assertIn("Good signature", g("Jane Doe", "log", "-1", "--format=%H", "case"))
+            r = run("audit-history", repo, "--config", self.cfg); self.assertEqual((r.returncode, r.stderr), (code, ""), r.stdout); self.assertIn(expected, r.stdout)
+
     def test_audit_history_reads_the_bytes_of_a_tag_message(self):
         self.cfg.write_text(json.dumps({"author_name": "Jane Doe", "author_email": "jane@example.com", "forbidden_terms": ["Garc\u00eda"]}))
         repo, g = self.make_history(); head = g("Jane Doe", "rev-parse", "HEAD")

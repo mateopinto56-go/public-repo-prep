@@ -176,10 +176,11 @@ def scan(root, c, warn=None):
             warn.append(f"exclude pattern '{pat}' matched nothing, so it left nothing out (capital letters and spaces count)")
     return hits
 
-UTF8 = ("-c", "i18n.commitEncoding=UTF-8", "-c", "i18n.logOutputEncoding=UTF-8")  # a setting of the user could turn an accent into something else
+SETTINGS = ("-c", "i18n.commitEncoding=UTF-8", "-c", "i18n.logOutputEncoding=UTF-8",  # a setting of the user could turn an accent into something else,
+            "-c", "log.showSignature=false")  # or put the output of gpg before each commit
 
 def git_bytes(d, *args, env=None, data=None):
-    return subprocess.run(["git", "-C", str(d), *UTF8, *args], input=data, capture_output=True, check=True, env=env).stdout
+    return subprocess.run(["git", "-C", str(d), *SETTINGS, *args], input=data, capture_output=True, check=True, env=env).stdout
 
 def git(d, *args, env=None):
     return git_bytes(d, *args, env=env).decode("utf-8", "replace")  # not for a check: use read_message, which says when it cannot be read
@@ -237,7 +238,7 @@ def export(src, dest, c):
     try:
         commit_all(src, dest, c["commit_message"], env)
     except subprocess.CalledProcessError as e:
-        sys.exit(f"git {e.cmd[3 + len(UTF8)]} failed: {(e.stdout + e.stderr).decode(errors='replace').strip()}\n{kept}")
+        sys.exit(f"git {e.cmd[3 + len(SETTINGS)]} failed: {(e.stdout + e.stderr).decode(errors='replace').strip()}\n{kept}")
     bad = audit_history(dest, c)
     if bad:
         for h in bad: print("%s %s" % h)
