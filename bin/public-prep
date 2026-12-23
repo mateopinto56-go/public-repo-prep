@@ -369,6 +369,8 @@ def main():
     expected = {"scan": ["DIR"], "export": ["SRC", "DEST"], "audit-history": ["DIR"]}[a.cmd]
     if len(a.paths) != len(expected):
         ap.error(f"{a.cmd} expects {len(expected)} path(s): {a.cmd} {' '.join(expected)}")
+    if a.config is not None and not a.config:  # an unset variable must not mean "use the defaults"
+        ap.error("--config is empty: give a file, or leave the option out to use the defaults")
     c = load(a.config)
     if a.cmd == "scan":
         require_dir(a.paths[0])

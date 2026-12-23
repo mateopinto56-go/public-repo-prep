@@ -52,6 +52,14 @@ class Prep(unittest.TestCase):
             self.assertNotIn("clean", r.stdout)
         self.assertIn("forbidden_terms", r.stderr)
 
+    def test_empty_config_path_is_usage_error(self):
+        dest = self.d / "out_empty_config"
+        for args in (("scan", self.src), ("export", self.src, dest), ("audit-history", self.src)):
+            r = run(*args, "--config", "")
+            self.assertEqual(r.returncode, 2, (args[0], r.stdout)); self.assertIn("--config is empty", r.stderr)
+            self.assertNotIn("clean", r.stdout)
+        self.assertFalse(dest.exists())
+
     def test_example_config_loads(self):
         example = Path(__file__).resolve().parent.parent / "examples" / "prep.example.json"
         self.assertEqual(run("scan", self.src, "--config", example).returncode, 0)
