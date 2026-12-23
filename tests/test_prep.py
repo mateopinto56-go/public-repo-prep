@@ -713,7 +713,7 @@ class Prep(unittest.TestCase):
     def test_audit_history_reads_the_bytes_of_a_tag_message(self):
         self.cfg.write_text(json.dumps({"author_name": "Jane Doe", "author_email": "jane@example.com", "forbidden_terms": ["Garc\u00eda"]}))
         repo, g = self.make_history(); head = g("Jane Doe", "rev-parse", "HEAD")
-        for text, expected in (("Garc\u00eda", "v1 forbidden term"), ("Pe\u00f1a", "v1 tag message cannot be read")):
+        for text, expected in (("Garc\u00eda", "v1 forbidden term"), ("Pe\u00f1a", "v1 tag message cannot be read"), ("one\0for Garc\u00eda", "v1 forbidden term"), ("one\0two", "v1 tag message cannot be read")):
             g("Jane Doe", "update-ref", "refs/tags/v1", self.raw_object(repo, "tag", b"object " + head.encode() + b"\ntype commit\ntag v1\ntagger Jane Doe <jane@example.com> 1700000000 +0000\n\n" + text.encode("latin-1") + b"\n"))
             r = run("audit-history", repo, "--config", self.cfg); self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn(expected, r.stdout)
 

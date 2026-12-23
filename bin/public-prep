@@ -296,7 +296,8 @@ def read_message(data, declared="", by_git=None):
     return texts or [data.decode("cp1252", "replace")], guesses, sure is not None and not NOT_TEXT.search(sure)
 
 def raw_messages(d, hashes):
-    """{hash: (declared encoding, message)} with the bytes of each commit: git log converts them first, and a wrong declaration changes the text."""
+    """{hash: (declared encoding, message)} with the bytes of each commit or tag: git log converts them first, and a wrong declaration changes the text.
+    git log and git for-each-ref also stop at a null byte."""
     data, out, at = git_bytes(d, "--no-replace-objects", "cat-file", "--batch", data=b"".join(h + b"\n" for h in hashes)), {}, 0
     while at < len(data):
         start = data.index(b"\n", at) + 1
@@ -334,11 +335,13 @@ def audit_history(d, c):
         elif has_term(guesses): bad.append((h[:8], "forbidden term in message" + guessed))
     if git(d, "for-each-ref", "--count=1", "refs/replace"):
         print("warning: this repository has refs/replace, which are not checked: git push --mirror would publish them", file=sys.stderr)
-    for line in git_bytes(d, "--no-replace-objects", "for-each-ref", "refs/tags", "--format=%(objecttype)%1f%(refname:short)%1f%(taggername)%1f%(taggeremail)%1f%(contents)%00").split(b"\x00"):
-        kind, *rest = line.lstrip(b"\n").split(b"\x1f", 4)
-        if kind != b"tag": continue  # a tag without a message of its own points straight at a commit
-        tag, tn, te = (read_message(x)[0][0] for x in rest[:3])
-        bodies, guesses, readable = read_message(rest[3])
+    tags = git_bytes(d, "--no-replace-objects", "for-each-ref", "refs/tags", "--format=%(objecttype)%1f%(objectname)%1f%(refname:short)%1f%(taggername)%1f%(taggeremail)%00").split(b"\x00")
+    tags = [rest for kind, *rest in (line.lstrip(b"\n").split(b"\x1f", 4) for line in tags) if kind == b"tag"]  # a tag without a message of its own points straight at a commit
+    raw = raw_messages(d, [rest[0] for rest in tags])
+    for h, *rest in tags:
+        tag, tn, te = (read_message(x)[0][0] for x in rest)
+        enc, message = raw[h]
+        bodies, guesses, readable = read_message(message, enc)
         if not readable: bad.append((tag, "tag " + unreadable))
         if tn not in names or te[1:-1] not in emails: bad.append((tag, "tagger differs from configured identity"))
         if has_term(bodies): bad.append((tag, "forbidden term in tag message"))
