@@ -38,6 +38,11 @@ bin/public-prep audit-history ../my-public-project --config prep.json
 - Los escapes de JSON, HTML y URL se deshacen una vez, también para rutas, correos y claves. No se deshacen: un escape dentro de otro, los de URL en Latin-1 (`Garc%EDa`), los octales (`\303\255`), `\u{ed}`, ni ningún escape dentro de un nombre de archivo (`Garc%C3%ADa.txt`).
 - Encuentra carpetas personales y correos con letras latinas, griegas o cirílicas (`Ángel`, `josé@corp.test`). No encuentra una carpeta personal de macOS o Linux cuyo usuario empieza por una letra de otra escritura, como la china o la árabe, ni un correo con una letra así junto a la arroba, ni un correo cuyo dominio termina en letras que no son de la A a la Z, como `.рф` o `.ελ`. En un nombre de archivo la extensión se lee como parte del correo, así que `jane@example.com.mx` no da aviso si `jane@example.com` está permitido.
 - El commit nuevo nunca va firmado, aunque tu configuración de Git firme los commits: una firma llevaría tu clave real.
+- El commit nuevo lleva la fecha, la hora y la zona horaria del momento en que exportas. `GIT_AUTHOR_DATE` y `GIT_COMMITTER_DATE` se ignoran, para que un hook no pueda pasarle la fecha de un commit privado. `TZ=UTC` delante de la orden oculta la zona horaria, no la hora. Para poner otra fecha, cambia el commit de la copia antes de subirla, con la identidad de tu `prep.json`, y vuelve a ejecutar `audit-history`:
+
+  ```sh
+  GIT_COMMITTER_DATE="2020-01-01T00:00:00Z" git -C ../my-public-project -c user.name="Jane Doe" -c user.email="jane@example.com" commit --amend --no-edit --no-gpg-sign --date="2020-01-01T00:00:00Z"
+  ```
 - `audit-history` no lee los nombres de ramas y etiquetas, el texto de las notas de Git, los stashes, los reemplazos de `git replace` (un aviso dice si los hay) ni una etiqueta que apunta a otra. En un clon de una sola rama solo ve lo que se trajo. Un mensaje que no es UTF-8 válido se lee en la codificación que declara el commit, con un aviso, y como Windows-1252; si la declaración es falsa y no es ninguna de las dos, se puede pasar por alto un término con tilde.
 - Un resultado limpio no prueba que no quede nada privado: lee la copia antes de subirla.
 

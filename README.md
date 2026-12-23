@@ -38,6 +38,11 @@ bin/public-prep audit-history ../my-public-project --config prep.json
 - JSON, HTML and URL escapes are undone once, also for paths, addresses and keys. Not undone: an escape inside another one, Latin-1 URL escapes (`Garc%EDa`), octal ones (`\303\255`), `\u{ed}`, and any escape inside a file name (`Garc%C3%ADa.txt`).
 - It finds home folders and addresses with Latin, Greek or Cyrillic letters (`Ángel`, `josé@corp.test`). It does not find a macOS or Linux home folder whose user name starts with a letter of another script, such as Chinese or Arabic, or an address with such a letter next to the `@`, or whose domain ends in letters that are not A to Z, such as `.рф` or `.ελ`. In a file name the extension reads as part of the address, so `jane@example.com.mx` gives no warning when `jane@example.com` is allowed.
 - The new commit is never signed, even if your Git configuration signs commits: a signature would carry your real key.
+- The new commit carries the date, the time and the time zone of the moment you export. `GIT_AUTHOR_DATE` and `GIT_COMMITTER_DATE` are ignored, so that a hook cannot pass on the date of a private commit. `TZ=UTC` before the command hides the time zone, not the time. To set another date, change the commit of the copy before you push it, with the identity of your `prep.json`, and run `audit-history` again:
+
+  ```sh
+  GIT_COMMITTER_DATE="2020-01-01T00:00:00Z" git -C ../my-public-project -c user.name="Jane Doe" -c user.email="jane@example.com" commit --amend --no-edit --no-gpg-sign --date="2020-01-01T00:00:00Z"
+  ```
 - `audit-history` does not read the names of branches and tags, the text of Git notes, stashes, the replacements of `git replace` (a warning says when there are any), or a tag that points to another tag. In a single-branch clone it only sees what was fetched. A message that is not valid UTF-8 is read in the encoding the commit declares, with a warning, and as Windows-1252; if the declaration is wrong and it is neither, a term with an accent can be missed.
 - A clean result is not proof that nothing private is left: read the copy before you push it.
 
