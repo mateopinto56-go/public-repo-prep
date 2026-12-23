@@ -190,6 +190,13 @@ class Prep(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertTrue(dest.exists())
 
+    def test_without_git_nothing_is_copied_or_checked(self):
+        dest = self.d / "out_no_git"
+        for args in (("export", self.src, dest), ("audit-history", self.src)):
+            r = subprocess.run([sys.executable, str(BIN), *map(str, args)], capture_output=True, text=True, env={**os.environ, "PATH": str(self.d)})
+            self.assertEqual(r.returncode, 2, r.stdout + r.stderr); self.assertIn("git was not found", r.stderr)
+            self.assertNotIn("Traceback", r.stderr); self.assertFalse(dest.exists())
+
     def test_export_never_copies_git_dir_with_custom_exclude(self):
         self.cfg.write_text(json.dumps({"author_name": "Jane Doe", "author_email": "jane@example.com",
                                         "exclude": ["*.log"]}))

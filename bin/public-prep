@@ -372,6 +372,9 @@ def main():
     if a.config is not None and not a.config:  # an unset variable must not mean "use the defaults"
         ap.error("--config is empty: give a file, or leave the option out to use the defaults")
     c = load(a.config)
+    if a.cmd != "scan" and not shutil.which("git"):  # before export copies anything
+        print("public-prep: git was not found; nothing was " + ("copied" if a.cmd == "export" else "checked"), file=sys.stderr)
+        return 2
     if a.cmd == "scan":
         require_dir(a.paths[0])
         warn = []
