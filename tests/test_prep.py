@@ -596,7 +596,7 @@ class Prep(unittest.TestCase):
                 self.assertEqual(run("scan", self.src, "--config", self.cfg).returncode, 1)
 
     def test_folding_never_hides_a_term_that_a_plain_search_finds(self):
-        repo, g = self.make_history()
+        repo, g = self.make_history(); tree, who = g("Jane Doe", "rev-parse", "HEAD^{tree}"), "Jane Doe <jane@example.com> 1700000000 +0000"
         cases = [("Y\u0131ld\u0131z", "Informe de YILDIZ"), ("istanbul ltd", "\u0130stanbul Ltd"), ("istanbul ltd", "I\u0307STANBUL LTD"), ("\u0130stanbul", "istanbul"),
                  ("jose", "from jose\u0301 with"), ("\u304b", "\u304b\u3099"), ("stra\u00dfe", "STRASSE"), ("\u03bf\u03b4\u03bf\u03c2", "\u039f\u0394\u039f\u03a3")]
         for term, text in cases:
@@ -606,9 +606,9 @@ class Prep(unittest.TestCase):
                     p = self.src / name; p.write_text(content + "\n", encoding="utf-8")
                     r = run("scan", self.src, "--config", self.cfg); p.unlink()
                     self.assertEqual(r.returncode, 1, r.stdout); self.assertIn("in file name" if content == "x" else "a.txt:1: forbidden term", r.stdout)
-                g("Jane Doe", "commit", "-q", "--allow-empty", "-m", text); r = run("audit-history", repo, "--config", self.cfg)
+                # byte by byte: on macOS, Git joins an accent to its letter when it gets the message with -m
+                g("Jane Doe", "update-ref", "refs/heads/case", self.raw_object(repo, "commit", f"tree {tree}\nauthor {who}\ncommitter {who}\n\n{text}\n".encode())); r = run("audit-history", repo, "--config", self.cfg)
                 self.assertEqual(r.returncode, 1, r.stdout); self.assertIn("forbidden term in message", r.stdout)
-                g("Jane Doe", "reset", "-q", "--soft", "HEAD~1")
         self.cfg.write_text(json.dumps({"forbidden_terms": ["Y\u0131ld\u0131z", "jose"]}))
         (self.src / "a.txt").write_text("yildirim, jos, y\u0131l\n", encoding="utf-8")
         r = run("scan", self.src, "--config", self.cfg); self.assertEqual(r.returncode, 0, r.stdout)
