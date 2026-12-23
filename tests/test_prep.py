@@ -646,8 +646,8 @@ class Prep(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertNotIn(b"Traceback", r.stderr)
 
     def raw_object(self, repo, kind, data):
-        """An object written byte by byte: git commit would repair some of these."""
-        return subprocess.run(["git", "-C", str(repo), "hash-object", "-t", kind, "-w", "--stdin"], input=data, check=True, capture_output=True).stdout.decode().strip()
+        """An object written byte by byte: git commit would repair some of these, and without --literally Git refuses a null byte."""
+        return subprocess.run(["git", "-C", str(repo), "hash-object", "--literally", "-t", kind, "-w", "--stdin"], input=data, check=True, capture_output=True).stdout.decode().strip()
 
     def test_audit_history_never_calls_clean_a_message_it_cannot_read(self):
         self.cfg.write_text(json.dumps({"author_name": "Jane Doe", "author_email": "jane@example.com", "forbidden_terms": ["Garc\u00eda", "\u0420\u043e\u043c\u0430\u0448\u043a\u0430", "\u82b1\u5c4b", "\u4e2d\u56fd\u9879\u76ee"]}))
@@ -675,7 +675,7 @@ class Prep(unittest.TestCase):
             ("JAVA", b"fix \\u4e2d\\u56fd\\u9879\\u76ee now\n", {}, "problem(s)"),
             ("ISO-2022-JP", b"broken \x1b$(D0!\x1b(B\n", {}, "cannot be read"),
             ("X-NONE", b"plain\n", {}, "cannot be read"),
-            ("EUC-JP", other.encode("utf-8"), {}, "cannot be read"),
+            ("EUC-JP", "for \u00d1u\n".encode("utf-8"), {}, "cannot be read"),
             *((declared, "for \u82b1\u5c4b\n".encode(real), {}, "forbidden term") for real in ("utf-16-le", "utf-16-be", "utf-32-le", "utf-32-be") for declared in ("", real[:6], "UCS-2")),
             ("ISO-2022-JP", "for \u65e5\u672c\n".encode("iso2022_jp"), {}, None),
             ("", b"\x1b[31mred\x1b[0m\n", {}, None),
