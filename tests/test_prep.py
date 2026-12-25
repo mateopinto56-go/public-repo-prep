@@ -256,12 +256,9 @@ class Prep(unittest.TestCase):
         self.assertEqual([p for p in dest.rglob(".env")], [])
 
     def test_audit_detects_foreign_author_and_trailer(self):
-        r = self.d / "repo"; r.mkdir()
-        g = lambda *a: subprocess.run(["git", "-C", str(r), *a], check=True, capture_output=True)
-        g("init", "-q"); (r / "f").write_text("x"); g("add", "f")
-        g("-c", "user.name=Other", "-c", "user.email=o@example.org", "commit", "-qm", "msg\n\nCo-" + "authored-by: X <x@example.org>")
+        r, g = self.make_history(); g("Other", "commit", "-q", "--allow-empty", "-m", "msg\n\nCo-" + "authored-by: X <x@example.org>\n\nMore text")
         out = run("audit-history", r, "--config", self.cfg)
-        self.assertEqual(out.returncode, 1); self.assertIn("trailer", out.stdout)
+        self.assertEqual(out.returncode, 1); self.assertIn("trailer", out.stdout); self.assertIn("author/committer differs", out.stdout)
 
     def test_audit_rejects_non_repository_and_empty_repository(self):
         for target in (self.src, self.d / "does-not-exist"):
