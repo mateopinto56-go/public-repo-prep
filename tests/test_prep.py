@@ -222,6 +222,12 @@ class Prep(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertTrue(dest.exists())
 
+    def test_export_refuses_a_destination_that_is_not_empty(self):
+        dest = self.d / "used"; dest.mkdir(); (dest / "private.txt").write_text("mine\n")
+        r = run("export", self.src, dest, "--config", self.cfg)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("DEST must be empty", r.stderr)
+        self.assertEqual([p.name for p in dest.iterdir()], ["private.txt"])
+
     def test_without_git_nothing_is_copied_or_checked(self):
         dest = self.d / "out_no_git"
         for args in (("export", self.src, dest), ("audit-history", self.src)):
