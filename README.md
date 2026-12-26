@@ -8,6 +8,16 @@ Prepare a private working tree for publication. `public-prep` scans for things t
 - `export`: scan the source, refuse (creating nothing) if the scan finds anything, otherwise copy, create a single commit with your `commit_message` and run `gitleaks` if it is installed (a warning tells you when it is not). If `gitleaks` finds something, the command fails and says where the copy is: do not publish it. Your global Git hooks and ignore rules still apply: if the new commit does not pass `audit-history`, for example because a hook or your `commit_message` adds trailers, the command fails. If a hook changes the message or the files of the commit in any other way, a warning says what. A file that `.gitignore` covers is copied but not committed, with a warning. `.git` and `.env` are never copied, in any capitals; your own `exclude` list replaces the other defaults. Each pattern is compared with one file or folder name: `private` and `private/` both leave out anything with that name. A path such as `private/*` could never match, so it is an error (exit 2). A pattern of yours that left nothing out, for example because of a typing error, gives a warning (unless it is also one of the default ones), and so does each name that only differs from a pattern in its capital letters. Variants such as `.env.local` are copied unless you exclude them, and a warning names each one; samples such as `.env.example` give no warning.
 - `audit-history`: every commit on branches and tags, also Git notes and the remote branches you have fetched, must carry the configured author and committer, with no coauthor lines or other trailers, and no forbidden term in its message. A message that cannot be read in the encoding its commit declares is a problem too. Annotated tags must carry the same identity, and no forbidden term in their message either. A shallow clone is an error (exit 2), because part of its history is missing: run `git fetch --unshallow`, or set `fetch-depth: 0` in `actions/checkout`.
 
+## Try it with one command
+
+```sh
+uv run -q --script https://raw.githubusercontent.com/mateopinto56-go/public-repo-prep/v0.2.0/bin/public-prep scan my-project
+```
+
+Replace `my-project` with your folder. It only reads, and exits with 1 if it finds something. You need [uv](https://docs.astral.sh/uv/); there is nothing to clone.
+
+![Terminal: public-prep finds a made-up key and a personal path in settings.py, exit 1](docs/demo.gif)
+
 ## Install
 
 ```sh

@@ -8,6 +8,16 @@ Prepara un árbol de trabajo privado para publicarlo. `public-prep` busca lo que
 - `export`: analiza el origen, se niega (sin crear nada) si el análisis encuentra algo; si no, copia, crea un único commit con tu `commit_message` y ejecuta `gitleaks` si está instalado (si no lo está, avisa). Si `gitleaks` encuentra algo, la orden falla y dice dónde quedó la copia: no la publiques. Tus hooks globales de Git y tus reglas de ignorados siguen actuando: si el commit nuevo no pasa `audit-history`, por ejemplo porque un hook o tu `commit_message` añade trailers, la orden falla. Si un hook cambia de otra forma el mensaje o los archivos del commit, un aviso dice qué. Un archivo cubierto por `.gitignore` se copia pero no entra en el commit, con un aviso. `.git` y `.env` nunca se copian, con cualquier combinación de mayúsculas; tu propia lista `exclude` reemplaza al resto de la lista de fábrica. Cada patrón se compara con el nombre de un archivo o carpeta: `private` y `private/` dejan fuera todo lo que se llame así. Una ruta como `private/*` no coincidiría nunca, así que es un error (salida 2). Un patrón tuyo que no dejó nada fuera, por ejemplo por una errata, da un aviso (salvo que también sea uno de los de fábrica), igual que cada nombre que solo se diferencia de un patrón en las mayúsculas. Variantes como `.env.local` se copian si no las excluyes, y un aviso nombra cada una; las plantillas como `.env.example` no dan aviso.
 - `audit-history`: cada commit de las ramas y las etiquetas, también de las notas de Git y de las ramas remotas que hayas traído, debe llevar el autor y el committer configurados, sin líneas de coautor ni otros trailers y sin términos prohibidos en el mensaje. Un mensaje que no se puede leer en la codificación que declara su commit también es un problema. Las etiquetas anotadas deben llevar la misma identidad y tampoco pueden tener términos prohibidos en su mensaje. Un clon superficial es un error (salida 2), porque le falta parte del historial: ejecuta `git fetch --unshallow`, o pon `fetch-depth: 0` en `actions/checkout`.
 
+## Pruébalo con una sola orden
+
+```sh
+uv run -q --script https://raw.githubusercontent.com/mateopinto56-go/public-repo-prep/v0.2.0/bin/public-prep scan my-project
+```
+
+Cambia `my-project` por tu carpeta. Solo lee, y sale con 1 si encuentra algo. Necesitas [uv](https://docs.astral.sh/uv/); no hay que clonar nada.
+
+![Terminal: public-prep encuentra una clave inventada y una ruta personal en settings.py, salida 1](docs/demo.gif)
+
 ## Instalación
 
 ```sh
