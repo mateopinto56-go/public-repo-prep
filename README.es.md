@@ -57,10 +57,14 @@ bin/public-prep audit-history ../my-public-project --config prep.json
 - `audit-history` no lee los nombres de ramas y etiquetas, el texto de las notas de Git, los stashes, los reemplazos de `git replace` (un aviso dice si los hay) ni una etiqueta a la que solo se llega por otra. En un clon de una sola rama solo ve lo que se trajo. No deshace escapes, ni lee la etiqueta que guarda dentro el commit que fusiona una etiqueta firmada.
 - Un resultado limpio no prueba que no quede nada privado: lee la copia antes de subirla.
 
+## También en este repositorio
+
+- [`cmd-gif`](tools/cmd-gif/README.es.md): hace un GIF corto de terminal para un README con órdenes que se ejecutan de verdad.
+
 ## Pruebas
 
 ```sh
-bash tests/run.sh
+uv run --no-project --with pillow bash tests/run.sh
 ```
 
 ## Licencia

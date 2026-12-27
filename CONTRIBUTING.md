@@ -6,6 +6,7 @@ Thanks for your interest in improving public-repo-prep. Small, focused changes a
 
 - Python 3.8 or newer (CI uses 3.12)
 - Bash
+- [uv](https://docs.astral.sh/uv/), which brings Pillow for the tests of `tools/cmd-gif`
 - Git
 
 ## Setup
@@ -18,10 +19,10 @@ cd public-repo-prep
 ## Running the tests
 
 ```bash
-bash tests/run.sh
+uv run --no-project --with pillow bash tests/run.sh
 ```
 
-The same command runs in CI on every pull request. Please make sure it passes before you open one.
+The same tests run in CI on every pull request. Please make sure they pass before you open one.
 
 ## Finding something to work on
 
