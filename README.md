@@ -57,10 +57,14 @@ bin/public-prep audit-history ../my-public-project --config prep.json
 - `audit-history` does not read the names of branches and tags, the text of Git notes, stashes, the replacements of `git replace` (a warning says when there are any), or a tag that is only reached through another tag. In a single-branch clone it only sees what was fetched. It does not undo escapes, nor read the tag that a merge of a signed tag keeps inside its commit.
 - A clean result is not proof that nothing private is left: read the copy before you push it.
 
+## Also in this repository
+
+- [`cmd-gif`](tools/cmd-gif/README.md): make a short terminal GIF for a README from commands that really run.
+
 ## Tests
 
 ```sh
-bash tests/run.sh
+uv run --no-project --with pillow bash tests/run.sh
 ```
 
 ## License

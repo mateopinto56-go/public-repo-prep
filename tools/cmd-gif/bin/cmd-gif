@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.9"
+# dependencies = ["pillow>=10.1"]
+# ///
+"""Run commands for real and draw them, with their output and exit code, as a short terminal GIF."""
+import argparse
+import os
+import re
+import signal
+import subprocess
+import sys
+import textwrap
+
+FONTS = [
+    "/System/Library/Fonts/Menlo.ttc",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+    "/usr/share/fonts/TTF/DejaVuSansMono.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf",
+    "C:/Windows/Fonts/consola.ttf",
+]
+ANSI = re.compile(r"\x1b(?:\][^\x07\x1b]*(?:\x07|\x1b\\)|\[[0-?]*[ -/]*[@-~]|[ -/]*[0-~])")
+BACK, COLOURS = "#14181c", {"command": "#f2f2ee", "output": "#b9c0c7", "exit": "#e8b04a"}
+SIZE, LINE, PAD, FPS, MAX_HEIGHT = 17, 25, 22, 10, 900
+
+
+def wrap(text, columns):
+    out = []
+    for line in text.split("\n"):
+        out += textwrap.wrap(line, columns, break_on_hyphens=False, subsequent_indent="  ",
+                             drop_whitespace=False, replace_whitespace=False) or [""]
+    return out
+
+
+def run(command, folder, timeout):
+    p = subprocess.Popen(command, shell=True, cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                         stderr=subprocess.STDOUT, start_new_session=True)
+    try:
+        raw = p.communicate(timeout=timeout)[0]
+    except BaseException:
+        os.killpg(p.pid, signal.SIGKILL)  # the shell and everything it started
+        p.wait()
+        raise
+    text = ANSI.sub("", raw.decode("utf-8", "replace")).replace("\r\n", "\n").expandtabs(4)
+    text = "\n".join(line.rsplit("\r", 1)[-1] for line in text.split("\n"))  # a progress bar shows its last state
+    return text.rstrip("\n"), p.returncode if p.returncode >= 0 else 128 - p.returncode
+
+
+def script(runs, columns, seconds):
+    """States of the screen, as (lines, seconds). Only the waiting is shortened."""
+    states, done = [], []
+    typing = seconds * 0.3 / len(runs)
+    for command, output, code in runs:
+        steps = max(1, int(typing * FPS))
+        for i in range(1, steps + 1):
+            typed = wrap("$ " + command[: len(command) * i // steps], columns)
+            states.append((done + [("command", x) for x in typed], typing / steps))
+        done = done + [("command", x) for x in wrap("$ " + command, columns)]
+        done += [("output", x) for x in wrap(output, columns)] if output else []
+        done += [("exit", f"exit {code}"), ("output", "")]
+        states.append((done, seconds * 0.7 / len(runs)))
+    return states
+
+
+def draw(states, out, columns, font_path):
+    from PIL import Image, ImageDraw, ImageFont
+
+    font = ImageFont.truetype(font_path, SIZE)
+    width = int(PAD * 2 + columns * font.getlength("M")) + 1
+    height = PAD * 2 + LINE * (len(states[-1][0]) - 1)
+    if height > MAX_HEIGHT:
+        raise ValueError(f"{len(states[-1][0])} lines do not fit in one picture; show fewer commands or less output")
+    frames = []
+    for lines, _ in states:
+        image = Image.new("RGB", (width, height), BACK)
+        pen = ImageDraw.Draw(image)
+        for i, (kind, text) in enumerate(lines):
+            pen.text((PAD, PAD + i * LINE), text, font=font, fill=COLOURS[kind])
+        frames.append(image.quantize(64, dither=Image.Dither.NONE))
+    # No loop: it plays once and stays on the result.
+    frames[0].save(out, save_all=True, append_images=frames[1:], duration=[int(s * 1000) for _, s in states], optimize=True)
+    return width, height
+
+
+def main():
+    p = argparse.ArgumentParser(prog="cmd-gif", description=__doc__)
+    p.add_argument("out", help="GIF to write")
+    p.add_argument("commands", nargs="+", metavar="command", help="command to run, in quotes; they run in order")
+    p.add_argument("--cwd", default=".", help="folder where the commands run (default: this one)")
+    p.add_argument("--expect", help="exit codes the commands must have, for example 0,0,1; otherwise no GIF is written")
+    p.add_argument("--seconds", type=float, default=5, help="length of the recording (default: 5)")
+    p.add_argument("--columns", type=int, default=92, help="characters per line (default: 92)")
+    p.add_argument("--timeout", type=float, default=120, help="seconds each command may take (default: 120)")
+    p.add_argument("--font", help="monospaced .ttf or .ttc file")
+    a = p.parse_args()
+    try:
+        expect = [int(x) for x in a.expect.split(",")] if a.expect is not None else None
+    except ValueError:
+        p.error("--expect takes numbers separated by commas")
+    if expect and len(expect) != len(a.commands):
+        p.error(f"--expect has {len(expect)} codes and there are {len(a.commands)} commands")
+    if not a.out.lower().endswith(".gif"):
+        p.error("the output must end in .gif")
+    if not os.path.isdir(os.path.dirname(a.out) or "."):
+        p.error(f"there is no folder {os.path.dirname(a.out)}")
+    if not 0 < a.seconds <= 600 or a.columns < 20 or not a.timeout > 0:
+        p.error("--seconds goes from more than 0 to 600, --timeout must be more than 0, and --columns at least 20")
+    font = a.font or next((f for f in FONTS if os.path.exists(f)), None)
+    if not font:
+        p.error("no monospaced font found; give one with --font")
+    try:
+        import PIL  # noqa: F401  # before running anything
+    except ImportError:
+        p.error("Pillow is missing: run it with `uv run --script`, or `pip install pillow`")
+    runs = []
+    try:
+        for command in a.commands:
+            output, code = run(command, a.cwd, a.timeout)
+            print(f"$ {command}", *([output] if output else []), f"exit {code}\n", sep="\n", flush=True)
+            runs.append((command, output, code))
+        codes = [r[2] for r in runs]
+        if expect and codes != expect:
+            print(f"cmd-gif: expected exit codes {expect}, got {codes}; {a.out} not written", file=sys.stderr)
+            return 1
+        width, height = draw(script(runs, a.columns, a.seconds), a.out, a.columns, font)
+    except subprocess.TimeoutExpired as e:
+        print(f"cmd-gif: more than {a.timeout:g} s: {e.cmd}", file=sys.stderr)
+        return 1
+    except (OSError, ValueError) as e:
+        print(f"cmd-gif: {e}", file=sys.stderr)
+        return 2
+    print(f"{a.out}: {width}x{height}, {a.seconds:g} s")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
