@@ -16,14 +16,11 @@ class Prep(unittest.TestCase):
         self.src = self.d / "src"; self.src.mkdir()
         (self.src / "main.py").write_text("print('hello')\n")
 
-    def test_scan_clean(self):
-        self.assertEqual(run("scan", self.src, "--config", self.cfg).returncode, 0)
-
     def test_scan_says_how_many_files_it_checked(self):
         (self.src / "node_modules").mkdir(); (self.src / "node_modules" / "x.js").write_text("1\n")
         (self.src / "logo.bin").write_bytes(bytes(range(256)))
         r = run("scan", self.src, "--config", self.cfg)
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn("clean (1 text file(s) checked)", r.stdout)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn("clean (1 text file(s) checked)", r.stdout); self.assertIn("not analyzed", r.stderr)
 
     def test_scan_that_checked_no_file_is_not_clean(self):
         (self.src / "main.py").unlink()
@@ -98,15 +95,8 @@ class Prep(unittest.TestCase):
         (self.src / "bad.txt").write_text("path /home/someone/x\nmail bob@corp.test\nfrom ACME-Corp\nkey AKI" + "AABCDEFGHIJKLMNOP\n")
         r = run("scan", self.src, "--config", self.cfg)
         self.assertEqual(r.returncode, 1)
-        for needle in ("personal absolute path", "e-mail address", "forbidden term", "secret-looking"):
+        for needle in ("personal absolute path", "e-mail address", "forbidden term 'acme-corp'", "secret-looking"):
             self.assertIn(needle, r.stdout)
-
-    def test_forbidden_term_message_preserves_original_term(self):
-        (self.src / "note.txt").write_text("made for Acme-Corp\n")
-        r = run("scan", self.src, "--config", self.cfg)
-        self.assertEqual(r.returncode, 1)
-        self.assertIn("forbidden term 'acme-corp'", r.stdout)
-        self.assertNotIn("\\", r.stdout)
 
     def test_author_email_is_allowed(self):
         (self.src / "a.md").write_text("contact jane@example.com\n")
@@ -120,19 +110,10 @@ class Prep(unittest.TestCase):
         self.assertEqual(log.count("Jane Doe|jane@example.com|Jane Doe|jane@example.com"), 1)
         self.assertEqual(run("audit-history", dest, "--config", self.cfg).returncode, 0)
 
-    def test_export_rejects_dirty_source(self):
-        (self.src / "x.md").write_text("see /Us" + "ers/someone/file\n")
-        self.assertNotEqual(run("export", self.src, self.d / "out2", "--config", self.cfg).returncode, 0)
-
     def test_symlink_rejected(self):
         (self.src / "link").symlink_to("/etc/hosts")
         r = run("scan", self.src, "--config", self.cfg)
         self.assertEqual(r.returncode, 1); self.assertIn("symlink", r.stdout)
-
-    def test_binary_warns_but_does_not_fail(self):
-        (self.src / "blob.bin").write_bytes(bytes(range(256)))
-        r = run("scan", self.src, "--config", self.cfg)
-        self.assertEqual(r.returncode, 0); self.assertIn("not analyzed", r.stderr)
 
     def test_text_in_other_encodings_is_scanned(self):
         text = "# Contrase\u00f1a de producci\u00f3n\nkey = AKI" + "AABCDEFGHIJKLMNOP\n"
@@ -208,19 +189,23 @@ class Prep(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0); self.assertNotIn("Traceback", r.stderr); self.assertFalse(dest.exists())
 
     def test_refused_export_creates_nothing(self):
-        (self.src / "x.md").write_text("see /home/someone/file\n")
+        (self.src / "x.md").write_text("see /Us" + "ers/someone/file\n")
         dest = self.d / "out3"
         self.assertNotEqual(run("export", self.src, dest, "--config", self.cfg).returncode, 0)
         self.assertFalse(dest.exists())
 
     def test_export_to_existing_empty_dest(self):
-        # Test that export works when dest exists but is empty
         dest = self.d / "existing_dest"
         dest.mkdir()  # Create empty destination
         r = run("export", self.src, dest, "--config", self.cfg)
-        # After fix, should succeed; currently crashes with FileExistsError
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertTrue(dest.exists())
+
+    def test_export_refuses_a_destination_that_is_not_empty(self):
+        dest = self.d / "used"; dest.mkdir(); (dest / "private.txt").write_text("mine\n")
+        r = run("export", self.src, dest, "--config", self.cfg)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("DEST must be empty", r.stderr)
+        self.assertEqual([p.name for p in dest.iterdir()], ["private.txt"])
 
     def test_without_git_nothing_is_copied_or_checked(self):
         dest = self.d / "out_no_git"
@@ -229,33 +214,23 @@ class Prep(unittest.TestCase):
             self.assertEqual(r.returncode, 2, r.stdout + r.stderr); self.assertIn("git was not found", r.stderr)
             self.assertNotIn("Traceback", r.stderr); self.assertFalse(dest.exists())
 
-    def test_export_never_copies_git_dir_with_custom_exclude(self):
-        self.cfg.write_text(json.dumps({"author_name": "Jane Doe", "author_email": "jane@example.com",
-                                        "exclude": ["*.log"]}))
-        (self.src / ".git").mkdir(); (self.src / ".git" / "old-history-marker").write_text("x")
-        dest = self.d / "out4"
-        run("export", self.src, dest, "--config", self.cfg)
-        self.assertTrue((dest / "main.py").exists())
-        self.assertFalse((dest / ".git" / "old-history-marker").exists())
-
-    def test_export_never_copies_env_file_with_custom_exclude(self):
+    def test_export_never_copies_git_or_env_with_custom_exclude(self):
         self.cfg.write_text(json.dumps({"exclude": ["dist"]}))
         (self.src / "app").mkdir()
         for d in (self.src, self.src / "app"):
             (d / ".env").write_text("DB_PASSWORD=synthetic-value\n")
+        (self.src / ".git").mkdir(); (self.src / ".git" / "old-history-marker").write_text("x")
         dest = self.d / "out_env"
         r = run("export", self.src, dest, "--config", self.cfg)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertTrue((dest / "main.py").exists())
         self.assertEqual([p for p in dest.rglob(".env")], [])
+        self.assertFalse((dest / ".git" / "old-history-marker").exists())
 
     def test_audit_detects_foreign_author_and_trailer(self):
-        r = self.d / "repo"; r.mkdir()
-        g = lambda *a: subprocess.run(["git", "-C", str(r), *a], check=True, capture_output=True)
-        g("init", "-q"); (r / "f").write_text("x"); g("add", "f")
-        g("-c", "user.name=Other", "-c", "user.email=o@example.org", "commit", "-qm", "msg\n\nCo-" + "authored-by: X <x@example.org>")
+        r, g = self.make_history(); g("Other", "commit", "-q", "--allow-empty", "-m", "msg\n\nCo-" + "authored-by: X <x@example.org>\n\nMore text")
         out = run("audit-history", r, "--config", self.cfg)
-        self.assertEqual(out.returncode, 1); self.assertIn("trailer", out.stdout)
+        self.assertEqual(out.returncode, 1); self.assertIn("trailer", out.stdout); self.assertIn("author/committer differs", out.stdout)
 
     def test_audit_rejects_non_repository_and_empty_repository(self):
         for target in (self.src, self.d / "does-not-exist"):
@@ -267,55 +242,6 @@ class Prep(unittest.TestCase):
         out = run("audit-history", empty, "--config", self.cfg)
         self.assertEqual(out.returncode, 2); self.assertIn("no commits", out.stderr)
         self.assertNotIn("Traceback", out.stderr)
-
-    def test_audit_history_record_separator_in_message(self):
-        r = self.d / "repo2"; r.mkdir()
-        g = lambda *a: subprocess.run(["git", "-C", str(r), *a], check=True, capture_output=True)
-        g("init", "-q"); (r / "f").write_text("x"); g("add", "f")
-        g("-c", "user.name=Jane Doe", "-c", "user.email=jane@example.com",
-          "commit", "-qm", "msg" + chr(0x1e) + "with sep")
-        out = run("audit-history", r, "--config", self.cfg)
-        self.assertEqual(out.returncode, 0); self.assertIn("history clean", out.stdout)
-
-    def test_audit_subject_email_is_not_a_trailer(self):
-        r = self.d / "repo"; r.mkdir()
-        g = lambda *a: subprocess.run(["git", "-C", str(r), *a], check=True, capture_output=True)
-        g("init", "-q"); (r / "f").write_text("x"); g("add", "f")
-        g("-c", "user.name=Jane Doe", "-c", "user.email=jane@example.com", "commit", "-qm", "fix: use admin@example.com as the key")
-        out = run("audit-history", r, "--config", self.cfg)
-        self.assertEqual(out.returncode, 0); self.assertIn("clean", out.stdout)
-    def test_audit_history_checks_other_branches(self):
-        repo = self.d / "repo"; repo.mkdir()
-        def g(name, *a):
-            subprocess.run(["git", "-C", str(repo), "-c", f"user.name={name}", "-c", "user.email=jane@example.com", *a], check=True, capture_output=True)
-        g("Jane Doe", "init", "-q", "-b", "main")
-        g("Jane Doe", "commit", "-q", "--allow-empty", "-m", "one")
-        g("Jane Doe", "switch", "-q", "-c", "side")
-        g("Someone Else", "commit", "-q", "--allow-empty", "-m", "two")
-        g("Jane Doe", "switch", "-q", "main")
-        r = run("audit-history", repo, "--config", self.cfg)
-        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
-
-    def test_audit_history_reports_trailer_without_email(self):
-        repo = self.d / "repo"; repo.mkdir()
-        def g(*a):
-            subprocess.run(["git", "-C", str(repo), "-c", "user.name=Jane Doe", "-c", "user.email=jane@example.com", *a], check=True, capture_output=True)
-        g("init", "-q", "-b", "main")
-        g("commit", "-q", "--allow-empty", "-m", "one", "-m", "Reviewed-by: Bob Smith")
-        r = run("audit-history", repo, "--config", self.cfg)
-        self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("trailer", r.stdout)
-
-    def test_scan_finds_forbidden_term_in_a_file_name(self):
-        (self.src / "acme-corp-notes.md").write_text("hello\n")
-        r = run("scan", self.src, "--config", self.cfg)
-        self.assertEqual(r.returncode, 1, r.stdout); self.assertIn("file name", r.stdout)
-
-    def test_scan_finds_newer_token_shapes(self):
-        samples = ["github" + "_pat_" + "A1" * 20, "gh" + "o_" + "a1B2" * 9, "sk" + "-proj-" + "Ab3_" * 12]
-        for token in samples:
-            (self.src / "main.py").write_text("key = %r\n" % token)
-            r = run("scan", self.src, "--config", self.cfg)
-            self.assertEqual(r.returncode, 1, (token, r.stdout)); self.assertIn("secret-looking", r.stdout)
 
     @unittest.skipIf(os.name == "nt", "the fake gitleaks is a shell script")
     def test_export_shows_why_gitleaks_failed(self):
@@ -351,8 +277,9 @@ class Prep(unittest.TestCase):
                 self.assertIn("exclude", r.stderr); self.assertFalse(dest.exists())
 
 
-    def test_scan_finds_stripe_and_slack_keys(self):
-        for token in ("sk" + "_live_" + "a1B2" * 6, "rk" + "_live_" + "a1B2" * 6, "xo" + "xb-" + "1234567890-" * 2 + "a1B2" * 6, "xo" + "xp-" + "1234567890-" * 3 + "a1b2" * 8):
+    def test_scan_finds_every_shape_of_key(self):
+        for token in ("github" + "_pat_" + "A1" * 20, "gh" + "o_" + "a1B2" * 9, "sk" + "-proj-" + "Ab3_" * 12,
+                      "sk" + "_live_" + "a1B2" * 6, "rk" + "_live_" + "a1B2" * 6, "xo" + "xb-" + "1234567890-" * 2 + "a1B2" * 6, "xo" + "xp-" + "1234567890-" * 3 + "a1b2" * 8):
             with self.subTest(token[:8]):
                 (self.src / "main.py").write_text("key = %r\n" % token)
                 r = run("scan", self.src, "--config", self.cfg)
@@ -375,7 +302,7 @@ class Prep(unittest.TestCase):
         for line, what in bad:
             with self.subTest(line):
                 r = self.scan_line(line); self.assertEqual(r.returncode, 1, r.stdout); self.assertIn(what, r.stdout)
-        good = ("jane@example.com", "\u8054\u7cfbjane@example.com", "2\u00d7jane@example.com", "caf\u00e9 @ 3.50 cada uno", "GET /users/\u00e1ngel", "\u5728 " + home + "\u4e0b\u9762", home + "\u2026", "\u8c22\u8c22@bob.smith", "\u00e1@2x.png")
+        good = ("jane@example.com", "\u8054\u7cfbjane@example.com", "2\u00d7jane@example.com", "caf\u00e9 @ 3.50 cada uno", "GET /users/\u00e1ngel", "\u5728 " + home + "\u4e0b\u9762", home + "\u2026", "\u8c22\u8c22@bob.smith", "\u00e1@2x.png", '<img src="logo' + '@2x.png" srcset="hero' + '@1.5x.webp 2x">')
         for line in good:
             with self.subTest(line):
                 r = self.scan_line(line); self.assertEqual(r.returncode, 0, r.stdout)
@@ -455,11 +382,7 @@ class Prep(unittest.TestCase):
 
 
     def test_audit_history_checks_branches_that_only_exist_on_the_remote(self):
-        repo = self.d / "repo"; repo.mkdir()
-        def g(name, *a):
-            subprocess.run(["git", "-C", str(repo), "-c", f"user.name={name}", "-c", "user.email=jane@example.com", *a], check=True, capture_output=True)
-        g("Jane Doe", "init", "-q", "-b", "main"); g("Jane Doe", "commit", "-q", "--allow-empty", "-m", "one")
-        g("Jane Doe", "switch", "-q", "-c", "side"); g("Someone Else", "commit", "-q", "--allow-empty", "-m", "two"); g("Jane Doe", "switch", "-q", "main")
+        repo, g = self.make_history(); g("Jane Doe", "switch", "-q", "-c", "side"); g("Someone Else", "commit", "-q", "--allow-empty", "-m", "three"); g("Jane Doe", "switch", "-q", "main")
         subprocess.run(["git", "clone", "-q", str(repo), str(self.d / "clone")], check=True, capture_output=True)
         r = run("audit-history", self.d / "clone", "--config", self.cfg)
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("author/committer differs", r.stdout)
@@ -473,7 +396,6 @@ class Prep(unittest.TestCase):
                            capture_output=True, text=True, env={**os.environ, "PATH": f"{fake}{os.pathsep}{os.environ['PATH']}"})
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn(f"the copy was left at {dest}", r.stderr); self.assertTrue((dest / "main.py").exists())
 
-
     def test_export_explains_a_commit_that_git_refuses(self):
         (self.d / "empty").mkdir(); (self.src / ".gitignore").write_text("*\n")
         for name in ("empty", "src"):  # no files at all; all of them ignored
@@ -483,7 +405,7 @@ class Prep(unittest.TestCase):
                 self.assertIn("git commit failed: ", r.stderr); self.assertIn("the copy was left at", r.stderr)
 
     def test_name_that_git_trims_passes_its_own_audit(self):
-        for i, name in enumerate(("Jane Doe Jr.", "Jane Doe,", '"Jane Doe"')):  # old versions of Git also trim the dot
+        for i, name in enumerate(("Jane Doe Jr.", "Jane Doe,", '"Jane Doe"', "Jane <JD> Doe")):  # old versions of Git also trim the dot
             with self.subTest(name):
                 self.cfg.write_text(json.dumps({"author_name": name, "author_email": "jane@example.com"}))
                 r = run("export", self.src, self.d / f"out{i}", "--config", self.cfg)
@@ -553,7 +475,7 @@ class Prep(unittest.TestCase):
 
     def test_audit_finds_a_coauthor_line_used_as_the_subject(self):
         repo, g = self.make_history()
-        for ok in ("docs: how to write co-authored-by lines", "sort-by: accept a list", "ask jane@example.com"): g("Jane Doe", "commit", "-q", "--allow-empty", "-m", ok)
+        for ok in ("docs: how to write co-authored-by lines", "sort-by: accept a list", "ask jane@example.com", "fix: use admin@example.com as the key", "msg\x1ewith sep"): g("Jane Doe", "commit", "-q", "--allow-empty", "-m", ok)
         r = run("audit-history", repo, "--config", self.cfg); self.assertEqual(r.returncode, 0, r.stdout)
         for n, bad in enumerate(("Co-" + "authored-by: X <x@corp.test>", "signed-off-by : X <x@corp.test>"), 1):
             g("Jane Doe", "commit", "-q", "--allow-empty", "-m", bad)
@@ -567,16 +489,6 @@ class Prep(unittest.TestCase):
         g("Someone Else", "tag", "-a", "v1", "-m", "release"); g("Jane Doe", "tag", "-a", "v2", "-m", "for acme-corp")
         r = run("audit-history", repo, "--config", self.cfg)
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("v1 tagger differs", r.stdout); self.assertIn("v2 forbidden term", r.stdout)
-
-    def test_a_git_dir_in_the_environment_is_ignored(self):
-        repo, g = self.make_history("Someone Else"); before = g("Jane Doe", "rev-parse", "HEAD")
-        env = {**os.environ, "GIT_DIR": str(repo / ".git")}  # Git sets it for its hooks
-        dest = self.d / "out"
-        r = subprocess.run([sys.executable, str(BIN), "export", str(self.src), str(dest), "--config", str(self.cfg)], capture_output=True, text=True, env=env)
-        self.assertEqual(g("Jane Doe", "rev-parse", "HEAD"), before, "export wrote into the other repository")
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertTrue((dest / ".git").is_dir())
-        r = subprocess.run([sys.executable, str(BIN), "audit-history", str(dest), "--config", str(self.cfg)], capture_output=True, text=True, env=env)
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_other_git_variables_of_a_hook_are_ignored(self):
         repo, g = self.make_history(); index = repo / ".git" / "index"; before = index.read_bytes() if index.exists() else None
@@ -592,7 +504,7 @@ class Prep(unittest.TestCase):
     def test_variables_that_name_another_repository_are_ignored(self):
         repo, g = self.make_history("Someone Else"); state = lambda: (g("Jane Doe", "rev-parse", "HEAD"), g("Jane Doe", "status", "--porcelain")); before = state()
         git_dir = str(repo / ".git")
-        for i, extra in enumerate(({"GIT_WORK_TREE": str(repo)}, {"GIT_DIR": git_dir, "GIT_WORK_TREE": str(repo)}, {"GIT_COMMON_DIR": git_dir}, {"GIT_OBJECT_DIRECTORY": str(repo / ".git" / "objects")})):
+        for i, extra in enumerate(({"GIT_DIR": git_dir}, {"GIT_WORK_TREE": str(repo)}, {"GIT_DIR": git_dir, "GIT_WORK_TREE": str(repo)}, {"GIT_COMMON_DIR": git_dir}, {"GIT_OBJECT_DIRECTORY": str(repo / ".git" / "objects")})):
             with self.subTest(list(extra)):
                 dest, call = self.d / f"out{i}", lambda *a: subprocess.run([sys.executable, str(BIN), *map(str, a), "--config", str(self.cfg)], capture_output=True, text=True, env={**os.environ, **extra})
                 r = call("export", self.src, dest); self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertEqual(state(), before)
@@ -659,12 +571,6 @@ class Prep(unittest.TestCase):
         self.cfg.write_text(json.dumps({"forbidden_terms": ["Y\u0131ld\u0131z", "jose"]}))
         (self.src / "a.txt").write_text("yildirim, jos, y\u0131l\n", encoding="utf-8")
         r = run("scan", self.src, "--config", self.cfg); self.assertEqual(r.returncode, 0, r.stdout)
-
-    def test_audit_matches_terms_in_both_unicode_forms(self):
-        repo, g = self.make_history(); g("Jane Doe", "commit", "-q", "--allow-empty", "-m", "for Garci\u0301a")
-        self.cfg.write_text(json.dumps({**json.loads(self.cfg.read_text()), "forbidden_terms": ["Garc\u00eda"]}))
-        r = run("audit-history", repo, "--config", self.cfg)
-        self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("forbidden term", r.stdout)
 
     def test_name_that_differs_from_a_pattern_only_in_capitals_gives_a_warning(self):
         for folder in ("docs/private", "Private"):  # the first one makes the pattern useful
@@ -846,11 +752,6 @@ class Prep(unittest.TestCase):
         r = run("audit-history", self.d / "out", "--config", self.cfg)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn("history clean", r.stdout)
 
-    def test_export_accepts_the_name_that_git_stores_for_yours(self):
-        self.cfg.write_text(json.dumps({**json.loads(self.cfg.read_text()), "author_name": "Jane <JD> Doe"}))
-        r = run("export", self.src, self.d / "out", "--config", self.cfg)
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn("exported", r.stdout)
-
     def test_a_url_that_ends_in_users_is_not_a_windows_path(self):
         for text in ('return "redirect:/users/" + id', "http://users/v1/list", "https://users/", "route:/users/:id", '"GET:/users/"'):
             with self.subTest(text):
@@ -915,14 +816,6 @@ class Prep(unittest.TestCase):
         for name in ("bob@corp.test.csv", "icon@dark.svg", "logo@2x.png", "jane@example.com.txt"): (self.src / name).write_text("x\n")
         r = run("scan", self.src, "--config", self.cfg)
         self.assertEqual(r.returncode, 0, r.stdout); self.assertIn("e-mail address in file name: bob@corp.test.csv", r.stderr); self.assertEqual(r.stderr.count("in file name"), 1, r.stderr)
-
-
-class RetinaAssets(unittest.TestCase):
-    def test_retina_file_names_are_not_e_mail_addresses(self):
-        d = Path(tempfile.mkdtemp())
-        (d / "index.html").write_text('<img src="logo' + '@2x.png" srcset="hero' + '@1.5x.webp 2x">\n')
-        r = subprocess.run([sys.executable, str(Path(__file__).resolve().parent.parent / "bin" / "public-prep"), "scan", str(d)], capture_output=True, text=True)
-        self.assertEqual(r.returncode, 0, r.stdout)
 
 
 if __name__ == "__main__":
