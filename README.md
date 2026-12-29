@@ -11,7 +11,7 @@ Prepare a private working tree for publication. `public-prep` scans for things t
 ## Try it with one command
 
 ```sh
-uv run -q --script https://raw.githubusercontent.com/mateopinto56-go/public-repo-prep/v0.2.0/bin/public-prep scan my-project
+uv run -q --script https://raw.githubusercontent.com/mateopinto56-go/public-repo-prep/v0.3.0/bin/public-prep scan my-project
 ```
 
 Replace `my-project` with your folder. It only reads, and exits with 1 if it finds something. You need [uv](https://docs.astral.sh/uv/); there is nothing to clone.
