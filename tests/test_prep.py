@@ -288,7 +288,9 @@ class Prep(unittest.TestCase):
                       "gl" + "soat-" + "a1B2_" * 4, "gl" + "imt-" + "a1B2_" * 5, "gl" + "ffct-" + "a1B2_" * 4, "GR" + "1348941" + "a1B2_" * 4, "https://hooks.sl" + "ack.com/triggers/T0A1B2C3D/1234567890123/" + "a1b2" * 8,
                       "https://hooks.sl" + "ack.com/workflows/T0A1B2C3D/A0B1C2D3E4F/123456789012345678/" + "a1B2" * 6, "nt" + "n_" + "12345678901" + "a1B2c" * 7, "lin" + "_api_" + "a1B2" * 10, "shp" + "at_" + "a1b2" * 8, "da" + "pi" + "a1b2" * 8,
                       "pp" + "lx-" + "a1B2" * 12, "PM" + "AK-" + "a1b2" * 6 + "-" + "a1b2" * 8 + "a1", "gl" + "sa_" + "a1B2" * 8 + "_a1b2c3d4", "ruby" + "gems_" + "a1b2" * 12, "sn" + "tryu_" + "a1b2" * 16,
-                      "op" + "s_eyJ" + "a1B2" * 70, "hv" + "s." + "a1B2_-" * 16, "psc" + "ale_tkn_" + "a1B2" * 10, "xke" + "ysib-" + "a1b2" * 16 + "-" + "a1B2" * 4):
+                      "op" + "s_eyJ" + "a1B2" * 70, "hv" + "s." + "a1B2_-" * 16, "psc" + "ale_tkn_" + "a1B2" * 10, "xke" + "ysib-" + "a1b2" * 16 + "-" + "a1B2" * 4,
+                      "xsm" + "tpsib-" + "a1b2" * 16 + "-" + "a1B2" * 4, "hv" + "s." + "a1B2" * 6, "hv" + "r." + "a1B2" * 6, "hv" + "b." + "a1B2_-" * 16, "sec" + "ret_" + "a1B" * 14 + "2",
+                      "gl" + "wt-" + "a1B2_" * 4, "gl" + "jsrt-" + "a1B2_" * 4, "gl" + "hcat-" + "a1B2_" * 4):
             with self.subTest(token[:8]):
                 (self.src / "main.py").write_text("key = %r\n" % token)
                 r = run("scan", self.src, "--config", self.cfg)

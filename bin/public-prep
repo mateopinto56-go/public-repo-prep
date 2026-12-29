@@ -43,12 +43,12 @@ SECRET_RE = re.compile(r"(AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_
 # Shapes from gitleaks and from the documentation of Supabase, OpenRouter and GitLab. SAMPLE leaves out what documentation writes in place of a key: xxxxxxxx or your-token-here
 SAMPLE = r"(?![xX]{8}|(?:[a-z]+[-_]){2,12}[a-z]+(?![\w-])|(?:[A-Z]+[-_]){2,12}[A-Z]+(?![\w-]))"
 SECRET_RE = re.compile(SECRET_RE.pattern + "|(?=[AGPSdghlnoprsx])" + EDGE + "(?:" + "|".join((r"ASIA(?!PACIFIC|[A-Z2-7]{9}EXAMPLE\b)[A-Z2-7]{16}\b", rf"sk-(?:svcacct|admin)-{SAMPLE}[\w-]{{40,}}", r"sk-or-v1-[0-9a-f]{64}\b",
-    rf"gl(?:pat|dt|rtr?|ptt|cbt|agent|ft|ffct|imt|oas|soat)-{SAMPLE}[\w-]{{20,}}", rf"npm_{SAMPLE}[A-Za-z0-9]{{36}}\b", rf"pypi-AgEIcHlwaS5vcmc{SAMPLE}[\w-]{{50,}}", rf"hf_{SAMPLE}[A-Za-z0-9]{{34}}\b",
+    rf"gl(?:pat|dt|rtr?|jsrt|ptt|cbt|agent|ft|ffct|hcat|imt|oas|soat|wt)-{SAMPLE}[\w-]{{20,}}", rf"npm_{SAMPLE}[A-Za-z0-9]{{36}}\b", rf"pypi-AgEIcHlwaS5vcmc{SAMPLE}[\w-]{{50,}}", rf"hf_{SAMPLE}[A-Za-z0-9]{{34}}\b",
     rf"xapp-\d-[A-Z0-9]+-\d+-{SAMPLE}[a-z0-9]{{20,}}", rf"hooks\.slack\.com/(?:services/T[A-Z0-9]{{8,}}/B[A-Z0-9]{{8,}}|(?:workflows|triggers)/[TE][A-Z0-9]{{8,}}(?:/\w+){{1,2}})/{SAMPLE}[A-Za-z0-9]{{20,}}",
     rf"SG\.{SAMPLE}[\w-]{{22}}\.[\w-]{{43}}(?![\w-])", r"do[opr]_v1_[0-9a-f]{64}\b", rf"sb_secret_{SAMPLE}[\w-]{{20,}}",
-    rf"GR1348941{SAMPLE}[\w-]{{20}}(?![\w-])", rf"ntn_\d{{11}}[A-Za-z0-9]{{35}}\b", rf"lin_api_{SAMPLE}[A-Za-z0-9]{{40}}\b", r"shp(?:at|ca|pa|ss)_[0-9a-fA-F]{32}\b", r"dapi[0-9a-f]{32}\b",
+    rf"GR1348941{SAMPLE}[\w-]{{20}}(?![\w-])", rf"(?:ntn_\d{{11}}[A-Za-z0-9]{{35}}|secret_{SAMPLE}[A-Za-z0-9]{{43}})\b", rf"lin_api_{SAMPLE}[A-Za-z0-9]{{40}}\b", r"shp(?:at|ca|pa|ss)_[0-9a-fA-F]{32}\b", r"dapi[0-9a-f]{32}\b",
     rf"pplx-{SAMPLE}[A-Za-z0-9]{{48}}\b", r"PMAK-[0-9a-f]{24}-[0-9a-f]{34}\b", rf"glsa_{SAMPLE}[A-Za-z0-9]{{32}}_[0-9a-fA-F]{{8}}\b", r"rubygems_[0-9a-f]{48}\b", r"sntryu_[0-9a-f]{64}\b",
-    r"ops_eyJ[A-Za-z0-9+/]{250,}", rf"hvs\.{SAMPLE}[\w-]{{90,}}", rf"pscale_(?:tkn|pw|oauth)_{SAMPLE}[\w=.-]{{32,}}", r"xkeysib-[0-9a-f]{64}-[A-Za-z0-9]{16}\b")) + ")", re.A)
+    r"ops_eyJ[A-Za-z0-9+/]{250,}", rf"hv[sbr]\.{SAMPLE}[\w-]{{24,}}", rf"pscale_(?:tkn|pw|oauth)_{SAMPLE}[\w=.-]{{32,}}", r"x(?:key|smtp)sib-[0-9a-f]{64}-[A-Za-z0-9]{16}\b")) + ")", re.A)
 KNOWN = "only looked for private key blocks, AWS access key IDs, Slack bot, user and app tokens and webhooks, Supabase sb_secret_ keys (not service_role) and keys of GitHub, GitLab, npm, PyPI, OpenAI, OpenRouter, Anthropic, Hugging Face, Stripe (live), SendGrid, DigitalOcean, Databricks, Grafana (service accounts), Linear, Notion, Perplexity, PlanetScale, Postman, RubyGems, Sentry (users), Shopify, HashiCorp Vault, 1Password (service accounts) and Brevo, not for passwords or other secrets"
 
 def no_repeats(pairs):
