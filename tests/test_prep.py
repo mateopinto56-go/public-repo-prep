@@ -2,6 +2,8 @@ import json, os, re, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 BIN = Path(__file__).resolve().parent.parent / "bin" / "public-prep"
+for k in [k for k in os.environ if k.startswith("GIT_")]:
+    del os.environ[k]  # inside a git hook, the git commands of the tests would write to the repository of the hook
 os.environ.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")  # a global hook would change the commits of the tests
 
 def run(*a):
