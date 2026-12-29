@@ -5,7 +5,7 @@ What changed in each release, newest first. Versions follow [Semantic Versioning
 ## Unreleased
 
 - On macOS 15, `audit-history` called clean a commit whose message has bytes that are not valid in the encoding it declares, such as a broken Shift JIS character. Git drops those bytes there and does not say so. If Python knows the encoding, the commit is now reported as not readable, as on other systems. If only Git knows it, such as EUC-TW, a broken message can still be called clean on macOS 15. On any system, if Python knows the encoding but cannot read the message, it is now reported even when Git can read it.
-- `scan` finds more kinds of key: GitLab, npm, PyPI, Hugging Face, SendGrid, DigitalOcean and Supabase secret keys, temporary AWS access keys, OpenAI service and admin keys, OpenRouter keys, and Slack app tokens and webhooks. Without [gitleaks](https://github.com/gitleaks/gitleaks), `export` copied them and said nothing. **A project that passed can fail now** if it has one of them.
+- `scan` finds more kinds of key: GitLab, npm, PyPI, Hugging Face, SendGrid and DigitalOcean tokens, Supabase `sb_secret_` keys, temporary AWS access key IDs, OpenAI service and admin keys, OpenRouter keys, and Slack app tokens and webhooks. It also finds a Stripe or Slack key that comes right after a `\n` in a JSON text or after a `_`. Without [gitleaks](https://github.com/gitleaks/gitleaks), `export` copied them and said nothing. **A project that passed can fail now** if it has one of them.
 
 ## [v0.2.0](https://github.com/mateopinto56-go/public-repo-prep/releases/tag/v0.2.0) - 2026-12-23
 
