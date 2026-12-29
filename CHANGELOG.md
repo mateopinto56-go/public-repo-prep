@@ -2,6 +2,10 @@
 
 What changed in each release, newest first. Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- On macOS 15, `audit-history` called clean a commit whose message has bytes that are not valid in the encoding it declares, such as a broken Shift JIS character. Git drops those bytes there and does not say so. The commit is now reported as not readable, as on other systems.
+
 ## [v0.2.0](https://github.com/mateopinto56-go/public-repo-prep/releases/tag/v0.2.0) - 2026-12-23
 
 Fixes several cases where `public-prep` said nothing about private data that went into the public copy. They are present in v0.1.3. If you use it, update.

@@ -2,6 +2,7 @@ import json, os, re, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 BIN = Path(__file__).resolve().parent.parent / "bin" / "public-prep"
+for k in [k for k in os.environ if k.startswith("GIT_")]: del os.environ[k]  # an identity or a repository set outside would win over those of the tests
 os.environ.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")  # a global hook would change the commits of the tests
 
 def run(*a):
@@ -629,6 +630,7 @@ class Prep(unittest.TestCase):
               for declared in ("", "ISO-8859-1") for settings in ({}, {"i18n.commitEncoding": "ISO-8859-1"})),
             *((declared, "for \u82b1\u5c4b\n".encode(real), {}, "forbidden term") for real in ("shift_jis", "euc_jp", "iso2022_jp", "gb18030", "utf-7", "hz") for declared in ("", "ISO-8859-1")),
             ("Shift_JIS", b"broken \x81\n", {}, "cannot be read"),
+            ("a\0b", b"broken \x81\n", {}, "cannot be read"),
             # only ASCII bytes, so they always look like good UTF-8. Python does not know the first encodings, and Git only in some systems
             *((declared, b"fix \x1b$)A\x0eVP9zOnD?\x0f now\n", {}, "problem(s)") for declared in ("ISO-2022-CN", "iso-2022-cn", "ISO-2022-CN-EXT", "ISO-8859-1", "X-NONE", "")),
             ("JAVA", b"fix \\u4e2d\\u56fd\\u9879\\u76ee now\n", {}, "problem(s)"),
