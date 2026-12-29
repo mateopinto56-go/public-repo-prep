@@ -2,6 +2,7 @@ import json, os, re, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 BIN = Path(__file__).resolve().parent.parent / "bin" / "public-prep"
+for k in [k for k in os.environ if k.startswith("GIT_")]: del os.environ[k]  # an identity or a repository set outside would win over those of the tests
 os.environ.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")  # a global hook would change the commits of the tests
 
 def run(*a):
@@ -279,11 +280,27 @@ class Prep(unittest.TestCase):
 
     def test_scan_finds_every_shape_of_key(self):
         for token in ("github" + "_pat_" + "A1" * 20, "gh" + "o_" + "a1B2" * 9, "sk" + "-proj-" + "Ab3_" * 12,
-                      "sk" + "_live_" + "a1B2" * 6, "rk" + "_live_" + "a1B2" * 6, "xo" + "xb-" + "1234567890-" * 2 + "a1B2" * 6, "xo" + "xp-" + "1234567890-" * 3 + "a1b2" * 8):
+                      "sk" + "_live_" + "a1B2" * 6, "rk" + "_live_" + "a1B2" * 6, "xo" + "xb-" + "1234567890-" * 2 + "a1B2" * 6, "xo" + "xp-" + "1234567890-" * 3 + "a1b2" * 8,
+                      "AS" + "IA" + "Q2W3" * 4, "sk" + "-svcacct-" + "Ab3_" * 12, "sk" + "-admin-" + "Ab3-" * 12, "sk" + "-or-v1-" + "a1b2" * 16, "gl" + "pat-" + "a1B2_" * 4, "gl" + "ptt-" + "a1b2" * 10,
+                      "np" + "m_" + "a1B2" * 9, "py" + "pi-AgEIcHlwaS5vcmc" + "a1B2" * 20, "h" + "f_" + "aBcDeFgHiJkLmNoPqRsTuVwXyZaBcDeFgH", "xa" + "pp-1-A0B1C2D3E4F-1234567890123-" + "a1b2" * 16,
+                      "https://hooks.sl" + "ack.com/services/T0A1B2C3D/B0A1B2C3D/" + "a1B2" * 6, "S" + "G." + "a1B2_-" * 3 + "a1B2." + "a1B2" * 10 + "a1B", "do" + "p_v1_" + "a1b2" * 16, "sb" + "_secret_" + "a1B2-" * 5,
+                      "gl" + "pat-ab-Cd_efGhIjKlMnOpQr", "gl" + "ft-" + "a1B2_" * 4, "gl" + "oas-" + "a1b2" * 16, "OLD_gl" + "pat-" + "a1B2_" * 4, "OLD_sk" + "_live_" + "a1B2" * 6, "S" + "G." + "a1B2" * 5 + "a1." + "a1B2" * 10 + "a1-",  # keys that look like words, or end in a dash
+                      "gl" + "soat-" + "a1B2_" * 4, "gl" + "imt-" + "a1B2_" * 5, "gl" + "ffct-" + "a1B2_" * 4, "GR" + "1348941" + "a1B2_" * 4, "https://hooks.sl" + "ack.com/triggers/T0A1B2C3D/1234567890123/" + "a1b2" * 8,
+                      "https://hooks.sl" + "ack.com/workflows/T0A1B2C3D/A0B1C2D3E4F/123456789012345678/" + "a1B2" * 6, "nt" + "n_" + "12345678901" + "a1B2c" * 7, "lin" + "_api_" + "a1B2" * 10, "shp" + "at_" + "a1b2" * 8, "da" + "pi" + "a1b2" * 8,
+                      "pp" + "lx-" + "a1B2" * 12, "PM" + "AK-" + "a1b2" * 6 + "-" + "a1b2" * 8 + "a1", "gl" + "sa_" + "a1B2" * 8 + "_a1b2c3d4", "ruby" + "gems_" + "a1b2" * 12, "sn" + "tryu_" + "a1b2" * 16,
+                      "op" + "s_eyJ" + "a1B2" * 70, "hv" + "s." + "a1B2_-" * 16, "psc" + "ale_tkn_" + "a1B2" * 10, "xke" + "ysib-" + "a1b2" * 16 + "-" + "a1B2" * 4,
+                      "xsm" + "tpsib-" + "a1b2" * 16 + "-" + "a1B2" * 4, "hv" + "s." + "a1B2" * 6, "hv" + "r." + "a1B2" * 6, "hv" + "b." + "a1B2_-" * 16, "sec" + "ret_" + "a1B" * 14 + "2",
+                      "gl" + "wt-" + "a1B2_" * 4, "gl" + "jsrt-" + "a1B2_" * 4, "gl" + "hcat-" + "a1B2_" * 4):
             with self.subTest(token[:8]):
                 (self.src / "main.py").write_text("key = %r\n" % token)
                 r = run("scan", self.src, "--config", self.cfg)
                 self.assertEqual(r.returncode, 1, r.stdout); self.assertIn("secret-looking", r.stdout)
+
+    def test_scan_finds_a_key_after_an_escape(self):
+        for token in ("gl" + "pat-" + "a1B2_" * 4, "sk" + "_live_" + "a1B2" * 6, "xo" + "xb-" + "1234567890-" * 2 + "a1B2" * 6, "S" + "G." + "a1B2" * 5 + "a1." + "a1B2" * 10 + "a1B"):
+            for escape in ("n", "r", "t"):
+                with self.subTest(token[:8] + escape):
+                    self.assertEqual(self.scan_line('{"env": "A=1' + chr(92) + escape + token + '"}').returncode, 1)
 
     def test_scan_finds_a_pgp_private_key(self):
         for kind, rc in (("PGP PRIV" + "ATE KEY BLOCK", 1), ("OPENSSH PRIV" + "ATE KEY", 1), ("PGP PUBLIC KEY BLOCK", 0), ("PGP MESSAGE", 0)):
@@ -320,7 +337,11 @@ class Prep(unittest.TestCase):
                 self.assertEqual(r.returncode, 0, r.stdout); self.assertEqual(r.stderr.count("e-mail address in file name"), n, r.stderr)
 
     def test_placeholders_and_similar_names_are_not_secrets(self):
-        (self.src / "main.py").write_text("\n".join(["sk" + "_test_" + "a1B2" * 6, "ta" + "sk" + "_live_" + "a1B2" * 6, "sk" + "_live_...", "xo" + "xb-your-bot-token-goes-here-please"]) + "\n")
+        (self.src / "main.py").write_text("\n".join(["sk" + "_test_" + "a1B2" * 6, "ta" + "sk" + "_live_" + "a1B2" * 6, "sk" + "_live_...", "xo" + "xb-your-bot-token-goes-here-please",
+            "gl" + "pat-" + "x" * 20, "gl" + "pat-your-access-token-here", "np" + "m_" + "X" * 36, "h" + "f_" + "x" * 34, "sb" + "_secret_your-own-key-goes-here", "sb" + "_publishable_" + "a1B2" * 8, "ta" + "sk-admin-" + "panel-" * 8,
+            "https://hooks.sl" + "ack.com/services/T00000000/B00000000/" + "X" * 24, "AS" + "IAPACIFICREGIONSALESTEAM", "AS" + "IAIOSFODNN7EXAMPLE", "S" + "G." + "x" * 22 + "." + "x" * 43, "sk" + "-admin-" + "x" * 48,
+            "AS" + "IAPACIFICSOUTHEAST", "AS" + "IA" + "X" * 16, "py" + "pi-AgEIcHlwaS5vcmc" + "x" * 60, "xa" + "pp-1-A0B1C2D3E4F-1234567890123-" + "x" * 64, "nt" + "n_your_token_here", "lin" + "_api_" + "x" * 40, "pp" + "lx-" + "x" * 48,
+            "https://hooks.sl" + "ack.com/workflows/T00000000/A00000000/1234/" + "X" * 24, "shp" + "at_" + "x" * 32, "psc" + "ale_pw_your_password_here_and_nothing_else"]) + "\n")
         r = run("scan", self.src, "--config", self.cfg)
         self.assertEqual(r.returncode, 0, r.stdout)
 
@@ -629,6 +650,7 @@ class Prep(unittest.TestCase):
               for declared in ("", "ISO-8859-1") for settings in ({}, {"i18n.commitEncoding": "ISO-8859-1"})),
             *((declared, "for \u82b1\u5c4b\n".encode(real), {}, "forbidden term") for real in ("shift_jis", "euc_jp", "iso2022_jp", "gb18030", "utf-7", "hz") for declared in ("", "ISO-8859-1")),
             ("Shift_JIS", b"broken \x81\n", {}, "cannot be read"),
+            ("a\0b", b"broken \x81\n", {}, "cannot be read"),
             # only ASCII bytes, so they always look like good UTF-8. Python does not know the first encodings, and Git only in some systems
             *((declared, b"fix \x1b$)A\x0eVP9zOnD?\x0f now\n", {}, "problem(s)") for declared in ("ISO-2022-CN", "iso-2022-cn", "ISO-2022-CN-EXT", "ISO-8859-1", "X-NONE", "")),
             ("JAVA", b"fix \\u4e2d\\u56fd\\u9879\\u76ee now\n", {}, "problem(s)"),

@@ -2,8 +2,8 @@
 """public-prep: turn a private working tree into a clean public repository with a brand new history.
 
   public-prep scan DIR [--config prep.json]
-      Report (text files only; binaries are skipped with a warning) forbidden terms, personal absolute paths, foreign e-mail addresses and six kinds of secret
-      (AWS access key IDs, GitHub tokens, long sk- API keys, Stripe live keys, Slack tokens, private key blocks, also PGP). Skips .git, .env and the excluded globs.
+      Report (text files only; binaries are skipped with a warning) forbidden terms, personal absolute paths, foreign e-mail addresses and the usual kinds of secret
+      (private key blocks, also PGP, and keys of the services that every run names). Skips .git, .env and the excluded globs.
       Exit code: 0 clean, 1 problems, 2 no text file was checked or wrong usage.
   public-prep export SRC DEST [--config prep.json]
       Scan SRC; if no problem is found, copy it to DEST (always skipping .git and .env, in any capitals, plus the excluded globs) and create ONE
@@ -16,7 +16,7 @@
       no forbidden terms in messages. Annotated tags: the same identity and no forbidden terms.
 Config (JSON): see examples/prep.example.json. Nothing is ever pushed.
 """
-import argparse, encodings, fnmatch, functools, html, json, os, pkgutil, re, shutil, subprocess, sys, unicodedata
+import argparse, codecs, encodings, fnmatch, functools, html, json, os, pkgutil, re, shutil, subprocess, sys, unicodedata
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -37,8 +37,19 @@ ASSET_RE = re.compile(r"@[\w-]+(\.\d+x)?\.(png|jpe?g|gif|webp|avif|svg)$", re.I)
 KINDS = "example|sample|template|dist"
 ENV_RE = re.compile(rf"\.env(rc|[._-].*)?|(?!({KINDS})\.env$).+\.env", re.I)
 ENV_SAMPLE_RE = re.compile(rf"\.env[._-](.*[._-])?({KINDS})", re.I)
-SECRET_RE = re.compile(r"(AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}|sk-(?:proj|ant)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}|\b[rs]k_live_[A-Za-z0-9]{24,}|\bxox[bp]-\d{10,13}-[A-Za-z0-9-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----)")
-KNOWN = "only looked for AWS, GitHub, Stripe, Slack and sk- keys and private key blocks, not for passwords or other secrets"
+# A key starts a word, or comes after an escape of the text itself, as in "\nglpat-...", or after a "_"
+EDGE = r"(?:(?<![A-Za-z0-9])|(?<=\\[nrt]))"
+SECRET_RE = re.compile(r"(AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}|sk-(?:proj|ant)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}|(?=[rsx])" + EDGE + r"(?:[rs]k_live_[A-Za-z0-9]{24,}|xox[bp]-\d{10,13}-[A-Za-z0-9-]{20,})|-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----)")
+# Shapes from gitleaks and from the documentation of Supabase, OpenRouter and GitLab. SAMPLE leaves out what documentation writes in place of a key: xxxxxxxx or your-token-here
+SAMPLE = r"(?![xX]{8}|(?:[a-z]+[-_]){2,12}[a-z]+(?![\w-])|(?:[A-Z]+[-_]){2,12}[A-Z]+(?![\w-]))"
+SECRET_RE = re.compile(SECRET_RE.pattern + "|(?=[AGPSdghlnoprsx])" + EDGE + "(?:" + "|".join((r"ASIA(?!PACIFIC|X{8}|[A-Z2-7]{9}EXAMPLE\b)[A-Z2-7]{16}\b", rf"sk-(?:svcacct|admin)-{SAMPLE}[\w-]{{40,}}", r"sk-or-v1-[0-9a-f]{64}\b",
+    rf"gl(?:pat|dt|rtr?|jsrt|ptt|cbt|agent|ft|ffct|hcat|imt|oas|soat|wt)-{SAMPLE}[\w-]{{20,}}", rf"npm_{SAMPLE}[A-Za-z0-9]{{36}}\b", rf"pypi-AgEIcHlwaS5vcmc{SAMPLE}[\w-]{{50,}}", rf"hf_{SAMPLE}[A-Za-z0-9]{{34}}\b",
+    rf"xapp-\d-[A-Z0-9]+-\d+-{SAMPLE}[a-z0-9]{{20,}}", rf"hooks\.slack\.com/(?:services/T[A-Z0-9]{{8,}}/B[A-Z0-9]{{8,}}|(?:workflows|triggers)/[TE][A-Z0-9]{{8,}}(?:/\w+){{1,2}})/{SAMPLE}[A-Za-z0-9]{{20,}}",
+    rf"SG\.{SAMPLE}[\w-]{{22}}\.[\w-]{{43}}(?![\w-])", r"do[opr]_v1_[0-9a-f]{64}\b", rf"sb_secret_{SAMPLE}[\w-]{{20,}}",
+    rf"GR1348941{SAMPLE}[\w-]{{20}}(?![\w-])", rf"(?:ntn_\d{{11}}[A-Za-z0-9]{{35}}|secret_{SAMPLE}[A-Za-z0-9]{{43}})\b", rf"lin_api_{SAMPLE}[A-Za-z0-9]{{40}}\b", r"shp(?:at|ca|pa|ss)_[0-9a-fA-F]{32}\b", r"dapi[0-9a-f]{32}\b",
+    rf"pplx-{SAMPLE}[A-Za-z0-9]{{48}}\b", r"PMAK-[0-9a-f]{24}-[0-9a-f]{34}\b", rf"glsa_{SAMPLE}[A-Za-z0-9]{{32}}_[0-9a-fA-F]{{8}}\b", r"rubygems_[0-9a-f]{48}\b", r"sntryu_[0-9a-f]{64}\b",
+    r"ops_eyJ[A-Za-z0-9+/]{250,}", rf"hv[sbr]\.{SAMPLE}[\w-]{{24,}}", rf"pscale_(?:tkn|pw|oauth)_{SAMPLE}[\w=.-]{{32,}}", r"x(?:key|smtp)sib-[0-9a-f]{64}-[A-Za-z0-9]{16}\b")) + ")", re.A)
+KNOWN = "only looked for private key blocks, AWS access key IDs, Slack bot, user and app tokens and webhooks, Supabase sb_secret_ keys (not service_role) and keys of GitHub, GitLab, npm, PyPI, OpenAI, OpenRouter, Anthropic, Hugging Face, Stripe (live), SendGrid, DigitalOcean, Databricks, Grafana (service accounts), Linear, Notion, Perplexity, PlanetScale, Postman, RubyGems, Sentry (users), Shopify, HashiCorp Vault, 1Password (service accounts) and Brevo, not for passwords or other secrets"
 
 def no_repeats(pairs):
     keys = [k for k, _ in pairs]
@@ -298,7 +309,9 @@ def read_message(data, declared="", by_git=None):
     if by_git is not None and by_git.strip() != data.strip() and b"\0" not in data:  # it leaves what it cannot convert as it is, and stops at a null byte
         said = by_git.decode("utf-8", "replace")  # Git knows encodings that Python does not
     sure = read(declared)
-    if sure is None: sure = said
+    if sure is None:
+        try: codecs.lookup(declared)  # known and not readable: in macOS 15, Git drops the bytes that it cannot convert and does not say so
+        except (LookupError, ValueError): sure = said  # ValueError: a null byte in the name
     texts = [x for x in dict.fromkeys((sure, said, plain)) if x is not None]
     wide = [f"utf-{n}-{end}" for n in (16, 32) for end in ("le", "be")] if b"\0" in data or re.match(r"utf.?(16|32)|ucs", declared, re.I) else []
     guess = wide or plain is None or re.search(rb"\x1b|~\{|\+[A-Za-z0-9+/]{2}", data)
