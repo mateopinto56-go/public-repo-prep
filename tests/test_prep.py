@@ -284,7 +284,11 @@ class Prep(unittest.TestCase):
                       "AS" + "IA" + "Q2W3" * 4, "sk" + "-svcacct-" + "Ab3_" * 12, "sk" + "-admin-" + "Ab3-" * 12, "sk" + "-or-v1-" + "a1b2" * 16, "gl" + "pat-" + "a1B2_" * 4, "gl" + "ptt-" + "a1b2" * 10,
                       "np" + "m_" + "a1B2" * 9, "py" + "pi-AgEIcHlwaS5vcmc" + "a1B2" * 20, "h" + "f_" + "aBcDeFgHiJkLmNoPqRsTuVwXyZaBcDeFgH", "xa" + "pp-1-A0B1C2D3E4F-1234567890123-" + "a1b2" * 16,
                       "https://hooks.sl" + "ack.com/services/T0A1B2C3D/B0A1B2C3D/" + "a1B2" * 6, "S" + "G." + "a1B2_-" * 3 + "a1B2." + "a1B2" * 10 + "a1B", "do" + "p_v1_" + "a1b2" * 16, "sb" + "_secret_" + "a1B2-" * 5,
-                      "gl" + "pat-ab-Cd_efGhIjKlMnOpQr", "gl" + "ft-" + "a1B2_" * 4, "gl" + "oas-" + "a1b2" * 16, "OLD_gl" + "pat-" + "a1B2_" * 4, "OLD_sk" + "_live_" + "a1B2" * 6, "S" + "G." + "a1B2" * 5 + "a1." + "a1B2" * 10 + "a1-"):  # keys that look like words, or end in a dash
+                      "gl" + "pat-ab-Cd_efGhIjKlMnOpQr", "gl" + "ft-" + "a1B2_" * 4, "gl" + "oas-" + "a1b2" * 16, "OLD_gl" + "pat-" + "a1B2_" * 4, "OLD_sk" + "_live_" + "a1B2" * 6, "S" + "G." + "a1B2" * 5 + "a1." + "a1B2" * 10 + "a1-",  # keys that look like words, or end in a dash
+                      "gl" + "soat-" + "a1B2_" * 4, "gl" + "imt-" + "a1B2_" * 5, "gl" + "ffct-" + "a1B2_" * 4, "GR" + "1348941" + "a1B2_" * 4, "https://hooks.sl" + "ack.com/triggers/T0A1B2C3D/1234567890123/" + "a1b2" * 8,
+                      "https://hooks.sl" + "ack.com/workflows/T0A1B2C3D/A0B1C2D3E4F/123456789012345678/" + "a1B2" * 6, "nt" + "n_" + "12345678901" + "a1B2c" * 7, "lin" + "_api_" + "a1B2" * 10, "shp" + "at_" + "a1b2" * 8, "da" + "pi" + "a1b2" * 8,
+                      "pp" + "lx-" + "a1B2" * 12, "PM" + "AK-" + "a1b2" * 6 + "-" + "a1b2" * 8 + "a1", "gl" + "sa_" + "a1B2" * 8 + "_a1b2c3d4", "ruby" + "gems_" + "a1b2" * 12, "sn" + "tryu_" + "a1b2" * 16,
+                      "op" + "s_eyJ" + "a1B2" * 70, "hv" + "s." + "a1B2_-" * 16, "psc" + "ale_tkn_" + "a1B2" * 10, "xke" + "ysib-" + "a1b2" * 16 + "-" + "a1B2" * 4):
             with self.subTest(token[:8]):
                 (self.src / "main.py").write_text("key = %r\n" % token)
                 r = run("scan", self.src, "--config", self.cfg)
@@ -333,7 +337,9 @@ class Prep(unittest.TestCase):
     def test_placeholders_and_similar_names_are_not_secrets(self):
         (self.src / "main.py").write_text("\n".join(["sk" + "_test_" + "a1B2" * 6, "ta" + "sk" + "_live_" + "a1B2" * 6, "sk" + "_live_...", "xo" + "xb-your-bot-token-goes-here-please",
             "gl" + "pat-" + "x" * 20, "gl" + "pat-your-access-token-here", "np" + "m_" + "X" * 36, "h" + "f_" + "x" * 34, "sb" + "_secret_your-own-key-goes-here", "sb" + "_publishable_" + "a1B2" * 8, "ta" + "sk-admin-" + "panel-" * 8,
-            "https://hooks.sl" + "ack.com/services/T00000000/B00000000/" + "X" * 24, "AS" + "IAPACIFICREGIONSALESTEAM", "AS" + "IAIOSFODNN7EXAMPLE", "S" + "G." + "x" * 22 + "." + "x" * 43, "sk" + "-admin-" + "x" * 48]) + "\n")
+            "https://hooks.sl" + "ack.com/services/T00000000/B00000000/" + "X" * 24, "AS" + "IAPACIFICREGIONSALESTEAM", "AS" + "IAIOSFODNN7EXAMPLE", "S" + "G." + "x" * 22 + "." + "x" * 43, "sk" + "-admin-" + "x" * 48,
+            "AS" + "IAPACIFICSOUTHEAST", "py" + "pi-AgEIcHlwaS5vcmc" + "x" * 60, "xa" + "pp-1-A0B1C2D3E4F-1234567890123-" + "x" * 64, "nt" + "n_your_token_here", "lin" + "_api_" + "x" * 40, "pp" + "lx-" + "x" * 48,
+            "https://hooks.sl" + "ack.com/workflows/T00000000/A00000000/1234/" + "X" * 24, "shp" + "at_" + "x" * 32, "psc" + "ale_pw_your_password_here_and_nothing_else"]) + "\n")
         r = run("scan", self.src, "--config", self.cfg)
         self.assertEqual(r.returncode, 0, r.stdout)
 
