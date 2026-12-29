@@ -38,11 +38,11 @@ KINDS = "example|sample|template|dist"
 ENV_RE = re.compile(rf"\.env(rc|[._-].*)?|(?!({KINDS})\.env$).+\.env", re.I)
 ENV_SAMPLE_RE = re.compile(rf"\.env[._-](.*[._-])?({KINDS})", re.I)
 # A key starts a word, or comes after an escape of the text itself, as in "\nglpat-...", or after a "_"
-EDGE = r"(?:\b|(?<=\\[nrt])|(?<=_))"
-SECRET_RE = re.compile(r"(AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}|sk-(?:proj|ant)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}|" + EDGE + r"(?:[rs]k_live_[A-Za-z0-9]{24,}|xox[bp]-\d{10,13}-[A-Za-z0-9-]{20,})|-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----)")
+EDGE = r"(?:(?<![A-Za-z0-9])|(?<=\\[nrt]))"
+SECRET_RE = re.compile(r"(AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}|sk-(?:proj|ant)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}|(?=[rsx])" + EDGE + r"(?:[rs]k_live_[A-Za-z0-9]{24,}|xox[bp]-\d{10,13}-[A-Za-z0-9-]{20,})|-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----)")
 # Shapes from gitleaks and from the documentation of Supabase, OpenRouter and GitLab. SAMPLE leaves out what documentation writes in place of a key: xxxxxxxx or your-token-here
 SAMPLE = r"(?![xX]{8}|(?:[a-z]+[-_]){2,12}[a-z]+(?![\w-])|(?:[A-Z]+[-_]){2,12}[A-Z]+(?![\w-]))"
-SECRET_RE = re.compile(SECRET_RE.pattern + "|" + EDGE + r"(?=[AdghnpsxS])(?:" + "|".join((r"ASIA(?![A-Z2-7]{9}EXAMPLE\b)[A-Z2-7]{16}\b", rf"sk-(?:svcacct|admin)-{SAMPLE}[\w-]{{40,}}", r"sk-or-v1-[0-9a-f]{64}\b",
+SECRET_RE = re.compile(SECRET_RE.pattern + "|(?=[AdghnpsxS])" + EDGE + "(?:" + "|".join((r"ASIA(?![A-Z2-7]{9}EXAMPLE\b)[A-Z2-7]{16}\b", rf"sk-(?:svcacct|admin)-{SAMPLE}[\w-]{{40,}}", r"sk-or-v1-[0-9a-f]{64}\b",
     rf"gl(?:pat|dt|rtr?|ptt|cbt|agent|ft|oas)-{SAMPLE}[\w-]{{20,}}", rf"npm_{SAMPLE}[A-Za-z0-9]{{36}}\b", r"pypi-AgEIcHlwaS5vcmc[\w-]{50,}", rf"hf_{SAMPLE}[A-Za-z0-9]{{34}}\b",
     r"xapp-\d-[A-Z0-9]+-\d+-[a-z0-9]{20,}", rf"hooks\.slack\.com/services/T[A-Z0-9]{{8,}}/B[A-Z0-9]{{8,}}/{SAMPLE}[A-Za-z0-9]{{20,}}",
     rf"SG\.{SAMPLE}[\w-]{{22}}\.[\w-]{{43}}(?![\w-])", r"do[opr]_v1_[0-9a-f]{64}\b", rf"sb_secret_{SAMPLE}[\w-]{{20,}}")) + ")", re.A)
