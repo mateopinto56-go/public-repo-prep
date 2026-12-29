@@ -2,6 +2,10 @@
 
 What changed in each release, newest first. Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- `scan` finds more kinds of key: GitLab, npm, PyPI, Hugging Face, SendGrid, DigitalOcean and Supabase secret keys, temporary AWS access keys, OpenAI service and admin keys, OpenRouter keys, and Slack app tokens and webhooks. Without [gitleaks](https://github.com/gitleaks/gitleaks), `export` copied them and said nothing. **A project that passed can fail now** if it has one of them.
+
 ## [v0.2.0](https://github.com/mateopinto56-go/public-repo-prep/releases/tag/v0.2.0) - 2026-12-23
 
 Fixes several cases where `public-prep` said nothing about private data that went into the public copy. They are present in v0.1.3. If you use it, update.

@@ -2,8 +2,8 @@
 """public-prep: turn a private working tree into a clean public repository with a brand new history.
 
   public-prep scan DIR [--config prep.json]
-      Report (text files only; binaries are skipped with a warning) forbidden terms, personal absolute paths, foreign e-mail addresses and six kinds of secret
-      (AWS access key IDs, GitHub tokens, long sk- API keys, Stripe live keys, Slack tokens, private key blocks, also PGP). Skips .git, .env and the excluded globs.
+      Report (text files only; binaries are skipped with a warning) forbidden terms, personal absolute paths, foreign e-mail addresses and the usual kinds of secret
+      (private key blocks, also PGP, and keys of the services that every run names). Skips .git, .env and the excluded globs.
       Exit code: 0 clean, 1 problems, 2 no text file was checked or wrong usage.
   public-prep export SRC DEST [--config prep.json]
       Scan SRC; if no problem is found, copy it to DEST (always skipping .git and .env, in any capitals, plus the excluded globs) and create ONE
@@ -38,7 +38,13 @@ KINDS = "example|sample|template|dist"
 ENV_RE = re.compile(rf"\.env(rc|[._-].*)?|(?!({KINDS})\.env$).+\.env", re.I)
 ENV_SAMPLE_RE = re.compile(rf"\.env[._-](.*[._-])?({KINDS})", re.I)
 SECRET_RE = re.compile(r"(AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}|sk-(?:proj|ant)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}|\b[rs]k_live_[A-Za-z0-9]{24,}|\bxox[bp]-\d{10,13}-[A-Za-z0-9-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----)")
-KNOWN = "only looked for AWS, GitHub, Stripe, Slack and sk- keys and private key blocks, not for passwords or other secrets"
+# Shapes from gitleaks and from the documentation of Supabase, OpenRouter and GitLab. SAMPLE leaves out what documentation writes in place of a key: xxxxxxxx or your-token-here
+SAMPLE = r"(?![xX]{8}|(?:[a-z]+[-_]){2,}[a-z]+(?![\w-])|(?:[A-Z]+[-_]){2,}[A-Z]+(?![\w-]))"
+SECRET_RE = re.compile("|".join((SECRET_RE.pattern, r"\bASIA[A-Z2-7]{16}\b", r"\bsk-(?:svcacct|admin)-[\w-]{40,}", r"\bsk-or-v1-[0-9a-f]{64}\b",
+    rf"\bgl(?:pat|dt|rtr?|ptt|cbt|agent)-{SAMPLE}[\w-]{{20,}}", rf"\bnpm_{SAMPLE}[A-Za-z0-9]{{36}}\b", r"\bpypi-AgEIcHlwaS5vcmc[\w-]{50,}", rf"\bhf_{SAMPLE}[A-Za-z0-9]{{34}}\b",
+    r"\bxapp-\d-[A-Z0-9]+-\d+-[a-z0-9]{20,}", rf"\bhooks\.slack\.com/services/T[A-Z0-9]{{8,}}/B[A-Z0-9]{{8,}}/{SAMPLE}[A-Za-z0-9]{{20,}}",
+    r"\bSG\.[\w-]{22}\.[\w-]{43}(?![\w-])", r"\bdo[opr]_v1_[0-9a-f]{64}\b", rf"\bsb_secret_{SAMPLE}[\w-]{{20,}}")), re.A)
+KNOWN = "only looked for keys of AWS, GitHub, GitLab, npm, PyPI, OpenAI, Anthropic, Hugging Face, Stripe, Slack, SendGrid, DigitalOcean and Supabase and private key blocks, not for passwords or other secrets"
 
 def no_repeats(pairs):
     keys = [k for k, _ in pairs]

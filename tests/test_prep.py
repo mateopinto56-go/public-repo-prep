@@ -281,7 +281,11 @@ class Prep(unittest.TestCase):
 
     def test_scan_finds_every_shape_of_key(self):
         for token in ("github" + "_pat_" + "A1" * 20, "gh" + "o_" + "a1B2" * 9, "sk" + "-proj-" + "Ab3_" * 12,
-                      "sk" + "_live_" + "a1B2" * 6, "rk" + "_live_" + "a1B2" * 6, "xo" + "xb-" + "1234567890-" * 2 + "a1B2" * 6, "xo" + "xp-" + "1234567890-" * 3 + "a1b2" * 8):
+                      "sk" + "_live_" + "a1B2" * 6, "rk" + "_live_" + "a1B2" * 6, "xo" + "xb-" + "1234567890-" * 2 + "a1B2" * 6, "xo" + "xp-" + "1234567890-" * 3 + "a1b2" * 8,
+                      "AS" + "IA" + "Q2W3" * 4, "sk" + "-svcacct-" + "Ab3_" * 12, "sk" + "-admin-" + "Ab3-" * 12, "sk" + "-or-v1-" + "a1b2" * 16, "gl" + "pat-" + "a1B2_" * 4, "gl" + "ptt-" + "a1b2" * 10,
+                      "np" + "m_" + "a1B2" * 9, "py" + "pi-AgEIcHlwaS5vcmc" + "a1B2" * 20, "h" + "f_" + "aBcDeFgHiJkLmNoPqRsTuVwXyZaBcDeFgH", "xa" + "pp-1-A0B1C2D3E4F-1234567890123-" + "a1b2" * 16,
+                      "https://hooks.sl" + "ack.com/services/T0A1B2C3D/B0A1B2C3D/" + "a1B2" * 6, "S" + "G." + "a1B2_-" * 3 + "a1B2." + "a1B2" * 10 + "a1B", "do" + "p_v1_" + "a1b2" * 16, "sb" + "_secret_" + "a1B2-" * 5,
+                      "gl" + "pat-ab-Cd_efGhIjKlMnOpQr", "S" + "G." + "a1B2" * 5 + "a1." + "a1B2" * 10 + "a1-"):  # keys that look like words, or end in a dash
             with self.subTest(token[:8]):
                 (self.src / "main.py").write_text("key = %r\n" % token)
                 r = run("scan", self.src, "--config", self.cfg)
@@ -322,7 +326,9 @@ class Prep(unittest.TestCase):
                 self.assertEqual(r.returncode, 0, r.stdout); self.assertEqual(r.stderr.count("e-mail address in file name"), n, r.stderr)
 
     def test_placeholders_and_similar_names_are_not_secrets(self):
-        (self.src / "main.py").write_text("\n".join(["sk" + "_test_" + "a1B2" * 6, "ta" + "sk" + "_live_" + "a1B2" * 6, "sk" + "_live_...", "xo" + "xb-your-bot-token-goes-here-please"]) + "\n")
+        (self.src / "main.py").write_text("\n".join(["sk" + "_test_" + "a1B2" * 6, "ta" + "sk" + "_live_" + "a1B2" * 6, "sk" + "_live_...", "xo" + "xb-your-bot-token-goes-here-please",
+            "gl" + "pat-" + "x" * 20, "gl" + "pat-your-access-token-here", "np" + "m_" + "X" * 36, "h" + "f_" + "x" * 34, "sb" + "_secret_your-own-key-goes-here", "sb" + "_publishable_" + "a1B2" * 8, "ta" + "sk-admin-" + "panel-" * 8,
+            "https://hooks.sl" + "ack.com/services/T00000000/B00000000/" + "X" * 24, "AS" + "IAPACIFICREGIONSALESTEAM"]) + "\n")
         r = run("scan", self.src, "--config", self.cfg)
         self.assertEqual(r.returncode, 0, r.stdout)
 
