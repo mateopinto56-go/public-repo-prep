@@ -2,6 +2,10 @@
 
 What changed in each release, newest first. Versions follow [Semantic Versioning](https://semver.org).
 
+## [v0.3.1](https://github.com/mateopinto56-go/public-repo-prep/releases/tag/v0.3.1) - 2026-12-30
+
+- `scan` no longer takes two sample AWS keys for real ones: `AKIA` followed by sixteen `X`, and the `AKIAIOSFODNN7EXAMPLE` of the AWS documentation. A README that shows how to set the key made it fail.
+
 ## [v0.3.0](https://github.com/mateopinto56-go/public-repo-prep/releases/tag/v0.3.0) - 2026-12-29
 
 - New: [`cmd-gif`](tools/cmd-gif/README.md) makes a short terminal GIF for a README from commands that really run.

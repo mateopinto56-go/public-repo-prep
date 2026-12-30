@@ -11,7 +11,7 @@ Prepara un árbol de trabajo privado para publicarlo. `public-prep` busca lo que
 ## Pruébalo con una sola orden
 
 ```sh
-uv run -q --script https://raw.githubusercontent.com/mateopinto56-go/public-repo-prep/v0.3.0/bin/public-prep scan my-project
+uv run -q --script https://raw.githubusercontent.com/mateopinto56-go/public-repo-prep/v0.3.1/bin/public-prep scan my-project
 ```
 
 Cambia `my-project` por tu carpeta. Solo lee, y sale con 1 si encuentra algo. Necesitas [uv](https://docs.astral.sh/uv/); no hay que clonar nada.
