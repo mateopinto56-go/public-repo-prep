@@ -16,7 +16,7 @@ uv run -q --script https://raw.githubusercontent.com/mateopinto56-go/public-repo
 
 Replace `my-project` with your folder. It only reads, and exits with 1 if it finds something. You need [uv](https://docs.astral.sh/uv/); there is nothing to clone.
 
-![Terminal: public-prep finds a made-up key and a personal path in settings.py, exit 1](docs/demo.gif)
+![Terminal: public-prep finds a made-up key and a personal path in settings.py: 2 problems](docs/demo.gif)
 
 ## Install
 

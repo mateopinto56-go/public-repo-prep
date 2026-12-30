@@ -16,7 +16,7 @@ uv run -q --script https://raw.githubusercontent.com/mateopinto56-go/public-repo
 
 Cambia `my-project` por tu carpeta. Solo lee, y sale con 1 si encuentra algo. Necesitas [uv](https://docs.astral.sh/uv/); no hay que clonar nada.
 
-![Terminal: public-prep encuentra una clave inventada y una ruta personal en settings.py, salida 1](docs/demo.gif)
+![Terminal: public-prep encuentra una clave inventada y una ruta personal en settings.py: 2 problemas](docs/demo.gif)
 
 ## Instalación
 
