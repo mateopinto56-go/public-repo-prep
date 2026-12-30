@@ -340,7 +340,7 @@ class Prep(unittest.TestCase):
         (self.src / "main.py").write_text("\n".join(["sk" + "_test_" + "a1B2" * 6, "ta" + "sk" + "_live_" + "a1B2" * 6, "sk" + "_live_...", "xo" + "xb-your-bot-token-goes-here-please",
             "gl" + "pat-" + "x" * 20, "gl" + "pat-your-access-token-here", "np" + "m_" + "X" * 36, "h" + "f_" + "x" * 34, "sb" + "_secret_your-own-key-goes-here", "sb" + "_publishable_" + "a1B2" * 8, "ta" + "sk-admin-" + "panel-" * 8,
             "https://hooks.sl" + "ack.com/services/T00000000/B00000000/" + "X" * 24, "AS" + "IAPACIFICREGIONSALESTEAM", "AS" + "IAIOSFODNN7EXAMPLE", "S" + "G." + "x" * 22 + "." + "x" * 43, "sk" + "-admin-" + "x" * 48,
-            "AS" + "IAPACIFICSOUTHEAST", "AS" + "IA" + "X" * 16, "py" + "pi-AgEIcHlwaS5vcmc" + "x" * 60, "xa" + "pp-1-A0B1C2D3E4F-1234567890123-" + "x" * 64, "nt" + "n_your_token_here", "lin" + "_api_" + "x" * 40, "pp" + "lx-" + "x" * 48,
+            "AS" + "IAPACIFICSOUTHEAST", "AS" + "IA" + "X" * 16, "AK" + "IA" + "X" * 16, "AK" + "IAIOSFODNN7EXAMPLE", "py" + "pi-AgEIcHlwaS5vcmc" + "x" * 60, "xa" + "pp-1-A0B1C2D3E4F-1234567890123-" + "x" * 64, "nt" + "n_your_token_here", "lin" + "_api_" + "x" * 40, "pp" + "lx-" + "x" * 48,
             "https://hooks.sl" + "ack.com/workflows/T00000000/A00000000/1234/" + "X" * 24, "shp" + "at_" + "x" * 32, "psc" + "ale_pw_your_password_here_and_nothing_else"]) + "\n")
         r = run("scan", self.src, "--config", self.cfg)
         self.assertEqual(r.returncode, 0, r.stdout)
