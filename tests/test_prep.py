@@ -34,7 +34,7 @@ class Prep(unittest.TestCase):
                 self.assertNotIn("clean", r.stdout)
 
     def test_scan_rejects_missing_and_file_paths(self):
-        for target in (self.d / "does-not-exist", self.src / "main.py"):
+        for target in (self.d / "does-not-exist", self.src / "main.py", "a" * 5000):
             r = run("scan", target, "--config", self.cfg)
             self.assertEqual(r.returncode, 2)
             self.assertIn("not a directory", r.stderr)
