@@ -232,6 +232,10 @@ def commit_all(src, dest, message, env):
     if said.split() != message.split():
         print(f"warning: a Git hook or setting changed the message, which is not your commit_message: {said}", file=sys.stderr)
 
+def refuse_dest(dest, e):
+    print(f"public-prep: DEST cannot be used: {e.strerror}: {dest}", file=sys.stderr)
+    sys.exit(2)
+
 def export(src, dest, c):
     src, dest = Path(src), Path(dest)
     require_dir(src)
@@ -241,8 +245,7 @@ def export(src, dest, c):
         except FileNotFoundError:
             pass
         except OSError as e:  # a name that is too long, or a file where a folder should be
-            print(f"public-prep: DEST cannot be used: {e.strerror}: {dest}", file=sys.stderr)
-            sys.exit(2)
+            refuse_dest(dest, e)
     try:
         src.resolve(), dest.resolve()
     except FileNotFoundError:
@@ -250,7 +253,11 @@ def export(src, dest, c):
     if any(p.exists() and p.samefile(src) for p in (dest.resolve(), *dest.resolve().parents)):
         print("public-prep: DEST must be outside SRC", file=sys.stderr)
         sys.exit(2)
-    if dest.exists() and any(dest.iterdir()):
+    try:
+        used = dest.exists() and any(dest.iterdir())
+    except OSError as e:  # DEST is a file, or a folder that you cannot read
+        refuse_dest(dest, e)
+    if used:
         sys.exit("DEST must be empty or not exist")
     warn = []
     hits = scan(src, c, warn)  # scan the source first: nothing is created at DEST when something is found
@@ -258,11 +265,16 @@ def export(src, dest, c):
     if hits:
         for h in hits: print("%s:%d: %s" % h)
         sys.exit(f"{len(hits)} problem(s) found; fix them in the source and export again")
-    shutil.copytree(src, dest, symlinks=True, dirs_exist_ok=True, ignore=lambda d, names: [n for n in names if excluded(n, c["exclude"])])
+    kept = f"the copy was left at {dest}: do not publish it as it is"
+    try:
+        shutil.copytree(src, dest, symlinks=True, dirs_exist_ok=True, ignore=lambda d, names: [n for n in names if excluded(n, c["exclude"])])
+    except OSError as e:  # shutil.Error, which has one reason for each file, is an OSError too
+        why = "\n".join(f"{name}: {reason}" for name, _, reason in e.args[0]) if isinstance(e, shutil.Error) else e.strerror
+        print(f"public-prep: cannot copy to {dest}: {why}" + (f"\n{kept}" if dest.exists() else ""), file=sys.stderr)
+        sys.exit(2)
     ident = {"GIT_AUTHOR_NAME": c["author_name"], "GIT_AUTHOR_EMAIL": c["author_email"],
              "GIT_COMMITTER_NAME": c["author_name"], "GIT_COMMITTER_EMAIL": c["author_email"]}
     env = {**os.environ, **ident}
-    kept = f"the copy was left at {dest}: do not publish it as it is"
     try:
         commit_all(src, dest, c["commit_message"], env)
     except subprocess.CalledProcessError as e:

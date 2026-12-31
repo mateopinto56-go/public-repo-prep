@@ -41,6 +41,25 @@ class Prep(unittest.TestCase):
             self.assertNotIn("Traceback", r.stderr)
         self.assertFalse((self.d / "new").exists())
 
+    def test_export_to_a_file_says_why(self):
+        taken = self.d / "taken"; taken.write_text("mine")
+        r = run("export", self.src, taken, "--config", self.cfg)
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", f"public-prep: DEST cannot be used: Not a directory: {taken}\n"))
+        self.assertEqual(taken.read_text(), "mine")
+
+    @unittest.skipIf(os.geteuid() == 0, "root can read and write anywhere")
+    def test_export_that_cannot_copy_says_why(self):
+        blind = self.d / "blind"; blind.mkdir(); blind.chmod(0o300); self.addCleanup(blind.chmod, 0o700)
+        r = run("export", self.src, blind, "--config", self.cfg)
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", f"public-prep: DEST cannot be used: Permission denied: {blind}\n"))
+        locked = self.d / "locked"; locked.mkdir(); locked.chmod(0o500); self.addCleanup(locked.chmod, 0o700)
+        r = run("export", self.src, locked / "new", "--config", self.cfg)
+        self.assertEqual((r.returncode, r.stdout), (2, ""), r.stderr)
+        self.assertEqual(r.stderr, f"public-prep: cannot copy to {locked / 'new'}: Permission denied\n")
+        r = run("export", self.src, locked, "--config", self.cfg)  # the folder is there, but no file can be put in it
+        self.assertEqual((r.returncode, r.stdout), (2, ""), r.stderr)
+        self.assertIn("main.py: ", r.stderr); self.assertIn("do not publish it as it is", r.stderr); self.assertNotIn("Traceback", r.stderr)
+
     def test_scan_rejects_missing_and_file_paths(self):
         for target in (self.d / "does-not-exist", self.src / "main.py", "a" * 5000):
             r = run("scan", target, "--config", self.cfg)
