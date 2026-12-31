@@ -34,10 +34,12 @@ class Prep(unittest.TestCase):
                 self.assertNotIn("clean", r.stdout)
 
     def test_export_to_a_path_that_is_too_long(self):
-        r = run("export", self.src, self.d / ("a" * 300), "--config", self.cfg)
-        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
-        self.assertIn("DEST cannot be used", r.stderr)
-        self.assertNotIn("Traceback", r.stderr)
+        for dest in (self.d / ("a" * 300), self.d / "new" / ("a" * 300), self.d / "new" / ("a" * 300) / "deeper"):
+            r = run("export", self.src, dest, "--config", self.cfg)
+            self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+            self.assertIn("DEST cannot be used", r.stderr)
+            self.assertNotIn("Traceback", r.stderr)
+        self.assertFalse((self.d / "new").exists())
 
     def test_scan_rejects_missing_and_file_paths(self):
         for target in (self.d / "does-not-exist", self.src / "main.py", "a" * 5000):

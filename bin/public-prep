@@ -235,13 +235,14 @@ def commit_all(src, dest, message, env):
 def export(src, dest, c):
     src, dest = Path(src), Path(dest)
     require_dir(src)
-    try:
-        os.lstat(dest)
-    except FileNotFoundError:
-        pass
-    except OSError as e:  # a name that is too long, or a file where a folder should be
-        print(f"public-prep: DEST cannot be used: {e.strerror}: {dest}", file=sys.stderr)
-        sys.exit(2)
+    for p in (dest, *dest.parts):  # each part too: a long name inside a folder that does not exist yet
+        try:
+            os.lstat(p)
+        except FileNotFoundError:
+            pass
+        except OSError as e:  # a name that is too long, or a file where a folder should be
+            print(f"public-prep: DEST cannot be used: {e.strerror}: {dest}", file=sys.stderr)
+            sys.exit(2)
     try:
         src.resolve(), dest.resolve()
     except FileNotFoundError:
