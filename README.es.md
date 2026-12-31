@@ -2,11 +2,11 @@
 
 # public-repo-prep
 
-Prepara un árbol de trabajo privado para publicarlo. `public-prep` busca lo que no debe hacerse público y exporta una copia con un historial nuevo de un solo commit, con la identidad que configures. Nunca hace push.
+Analiza un proyecto privado en busca de lo que no debe hacerse público y exporta una copia con un historial nuevo de un solo commit. Nunca hace push.
 
-- `scan`: términos prohibidos (tu lista), rutas absolutas personales, correos que no estén en la lista permitida, enlaces simbólicos (se rechazan) y las clases de secreto más comunes: bloques de clave privada, también los de PGP, identificadores de clave de acceso de AWS, tokens de Slack de bot, de usuario y de app, y sus webhooks, claves `sb_secret_` de Supabase (no la `service_role`), y claves de GitHub, GitLab, npm, PyPI, OpenAI, OpenRouter, Anthropic, Hugging Face, Stripe (las reales), SendGrid, DigitalOcean, Databricks, Grafana (cuentas de servicio), Linear, Notion, Perplexity, PlanetScale, Postman, RubyGems, Sentry (de usuario), Shopify, HashiCorp Vault, 1Password (cuentas de servicio) y Brevo. No detecta otros secretos, como contraseñas, y lo dice cada vez. Las claves de API de Google (`AIza...`) no se señalan, porque una web con Firebase [lleva una a la vista](https://firebase.google.com/docs/projects/api-keys). En los nombres de archivo busca tus términos prohibidos y esas clases de secreto, y avisa de los correos. Se salta lo que `export` deja fuera (`.git`, `.env` y tu lista `exclude`), así que `clean` no dice nada de eso. Lee **solo archivos de texto**: UTF-8 y UTF-16 con marca de orden de bytes. Los binarios y el texto con bytes nulos, como UTF-32, dan un aviso: revísalos tú. Cualquier otro archivo que no sea UTF-8 válido se lee como Windows-1252, también con aviso, porque en otra codificación el análisis puede pasar por alto lo que dice; un archivo que de verdad es Windows-1252 o Latin-1 también avisa, y el código de salida no cambia. Las codificaciones que solo usan bytes ASCII, como ISO-2022-JP o UTF-7, no dan aviso. Un archivo o carpeta que no se puede leer cuenta como problema, igual que lo que no es un archivo o carpeta normal, como una tubería con nombre. Una carpeta que ya se borró es un error (código de salida 2), aunque sigas dentro de ella. Si no encuentra ningún problema pero tampoco pudo comprobar ningún archivo de texto, `scan` sale con 2.
-- `export`: analiza el origen, se niega (sin crear nada) si el análisis encuentra algo; si no, copia, crea un único commit con tu `commit_message` y ejecuta `gitleaks` si está instalado (si no lo está, avisa). Si `gitleaks` encuentra algo, la orden falla y dice dónde quedó la copia: no la publiques. Tus hooks globales de Git y tus reglas de ignorados siguen actuando: si el commit nuevo no pasa `audit-history`, por ejemplo porque un hook o tu `commit_message` añade trailers, la orden falla. Si un hook cambia de otra forma el mensaje o los archivos del commit, un aviso dice qué. Un archivo cubierto por `.gitignore` se copia pero no entra en el commit, con un aviso. `.git` y `.env` nunca se copian, con cualquier combinación de mayúsculas; tu propia lista `exclude` reemplaza al resto de la lista de fábrica. Cada patrón se compara con el nombre de un archivo o carpeta: `private` y `private/` dejan fuera todo lo que se llame así. Una ruta como `private/*` no coincidiría nunca, así que es un error (salida 2). Un patrón tuyo que no dejó nada fuera, por ejemplo por una errata, da un aviso (salvo que también sea uno de los de fábrica), igual que cada nombre que solo se diferencia de un patrón en las mayúsculas. Variantes como `.env.local` se copian si no las excluyes, y un aviso nombra cada una; las plantillas como `.env.example` no dan aviso.
-- `audit-history`: cada commit de las ramas y las etiquetas, también de las notas de Git y de las ramas remotas que hayas traído, debe llevar el autor y el committer configurados, sin líneas de coautor ni otros trailers y sin términos prohibidos en el mensaje. Un mensaje que no se puede leer en la codificación que declara su commit también es un problema. Las etiquetas anotadas deben llevar la misma identidad y tampoco pueden tener términos prohibidos en su mensaje. Un clon superficial es un error (salida 2), porque le falta parte del historial: ejecuta `git fetch --unshallow`, o pon `fetch-depth: 0` en `actions/checkout`.
+- `scan` avisa de las clases de secreto más comunes, rutas personales, correos y tus propios términos prohibidos. No detecta otros secretos, como contraseñas: mira [lo que busca `scan`](#lo-que-busca-scan).
+- `export` analiza la carpeta, la copia y crea un único commit con la identidad que configures. Si el análisis encuentra algo, no crea nada.
+- `audit-history` comprueba el autor y el mensaje de cada commit y cada etiqueta.
 
 ## Pruébalo con una sola orden
 
@@ -16,7 +16,7 @@ uv run -q --script https://raw.githubusercontent.com/mateopinto56-go/public-repo
 
 Cambia `my-project` por tu carpeta. Solo lee, y sale con 1 si encuentra algo. Necesitas [uv](https://docs.astral.sh/uv/); no hay que clonar nada.
 
-![Terminal: public-prep encuentra una clave inventada y una ruta personal en settings.py, salida 1](docs/demo.gif)
+![Terminal: public-prep encuentra una clave inventada y una ruta personal en settings.py: 2 problemas](docs/demo.gif)
 
 ## Instalación
 
@@ -39,6 +39,43 @@ bin/public-prep scan ../my-private-project --config prep.json
 bin/public-prep export ../my-private-project ../my-public-project --config prep.json
 bin/public-prep audit-history ../my-public-project --config prep.json
 ```
+
+## Lo que busca `scan`
+
+- Términos prohibidos (tu lista), rutas absolutas personales, correos que no estén en la lista permitida y enlaces simbólicos (se rechazan).
+- Las clases de secreto más comunes: bloques de clave privada, también los de PGP, identificadores de clave de acceso de AWS, tokens de Slack de bot, de usuario y de app, y sus webhooks, y claves `sb_secret_` de Supabase (no la `service_role`).
+- Claves de GitHub, GitLab, npm, PyPI, OpenAI, OpenRouter, Anthropic, Hugging Face, Stripe (las reales), SendGrid, DigitalOcean, Databricks, Grafana (cuentas de servicio), Linear, Notion, Perplexity, PlanetScale, Postman, RubyGems, Sentry (de usuario), Shopify, HashiCorp Vault, 1Password (cuentas de servicio) y Brevo.
+- No detecta otros secretos, como contraseñas, y lo dice cada vez.
+- Las claves de API de Google (`AIza...`) no se señalan, porque una web con Firebase [lleva una a la vista](https://firebase.google.com/docs/projects/api-keys).
+- En los nombres de archivo busca tus términos prohibidos y esas clases de secreto, y avisa de los correos.
+- Se salta lo que `export` deja fuera (`.git`, `.env` y tu lista `exclude`), así que `clean` no dice nada de eso.
+- Lee **solo archivos de texto**: UTF-8 y UTF-16 con marca de orden de bytes. Los binarios y el texto con bytes nulos, como UTF-32, dan un aviso: revísalos tú.
+- Cualquier otro archivo que no sea UTF-8 válido se lee como Windows-1252, también con aviso, porque en otra codificación el análisis puede pasar por alto lo que dice; un archivo que de verdad es Windows-1252 o Latin-1 también avisa, y el código de salida no cambia.
+- Las codificaciones que solo usan bytes ASCII, como ISO-2022-JP o UTF-7, no dan aviso.
+- Un archivo o carpeta que no se puede leer cuenta como problema, igual que lo que no es un archivo o carpeta normal, como una tubería con nombre.
+- Una carpeta que ya se borró es un error (código de salida 2), aunque sigas dentro de ella.
+- Si no encuentra ningún problema pero tampoco pudo comprobar ningún archivo de texto, `scan` sale con 2.
+
+## Lo que hace `export`
+
+- Analiza el origen y se niega (sin crear nada) si el análisis encuentra algo.
+- Si no, copia, crea un único commit con tu `commit_message` y ejecuta `gitleaks` si está instalado (si no lo está, avisa).
+- Si `gitleaks` encuentra algo, la orden falla y dice dónde quedó la copia: no la publiques.
+- Tus hooks globales de Git y tus reglas de ignorados siguen actuando: si el commit nuevo no pasa `audit-history`, por ejemplo porque un hook o tu `commit_message` añade trailers, la orden falla.
+- Si un hook cambia de otra forma el mensaje o los archivos del commit, un aviso dice qué.
+- Un archivo cubierto por `.gitignore` se copia pero no entra en el commit, con un aviso.
+- `.git` y `.env` nunca se copian, con cualquier combinación de mayúsculas; tu propia lista `exclude` reemplaza al resto de la lista de fábrica.
+- Cada patrón se compara con el nombre de un archivo o carpeta: `private` y `private/` dejan fuera todo lo que se llame así.
+- Una ruta como `private/*` no coincidiría nunca, así que es un error (salida 2).
+- Un patrón tuyo que no dejó nada fuera, por ejemplo por una errata, da un aviso (salvo que también sea uno de los de fábrica), igual que cada nombre que solo se diferencia de un patrón en las mayúsculas.
+- Variantes como `.env.local` se copian si no las excluyes, y un aviso nombra cada una; las plantillas como `.env.example` no dan aviso.
+
+## Lo que comprueba `audit-history`
+
+- Cada commit de las ramas y las etiquetas, también de las notas de Git y de las ramas remotas que hayas traído, debe llevar el autor y el committer configurados, sin líneas de coautor ni otros trailers y sin términos prohibidos en el mensaje.
+- Un mensaje que no se puede leer en la codificación que declara su commit también es un problema.
+- Las etiquetas anotadas deben llevar la misma identidad y tampoco pueden tener términos prohibidos en su mensaje.
+- Un clon superficial es un error (salida 2), porque le falta parte del historial: ejecuta `git fetch --unshallow`, o pon `fetch-depth: 0` en `actions/checkout`.
 
 ## Límites
 

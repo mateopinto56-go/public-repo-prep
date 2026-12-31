@@ -2,11 +2,11 @@ English | [Español](README.es.md)
 
 # public-repo-prep
 
-Prepare a private working tree for publication. `public-prep` scans for things that should not go public, then exports a copy with a brand new one-commit history under the identity you configure. It never pushes.
+Scan a private project for what should not go public, then export a copy with a brand new one-commit history. It never pushes.
 
-- `scan`: forbidden terms (your list), personal absolute paths, e-mail addresses not on an allow list, symlinks (rejected), and the usual kinds of secret: private key blocks, also PGP ones, AWS access key IDs, Slack bot, user and app tokens and webhooks, Supabase `sb_secret_` keys (not `service_role`), and keys of GitHub, GitLab, npm, PyPI, OpenAI, OpenRouter, Anthropic, Hugging Face, Stripe (live), SendGrid, DigitalOcean, Databricks, Grafana (service accounts), Linear, Notion, Perplexity, PlanetScale, Postman, RubyGems, Sentry (users), Shopify, HashiCorp Vault, 1Password (service accounts) and Brevo. It does not detect other secrets, such as passwords, and every run says so. Google API keys (`AIza...`) are not reported, because a Firebase web app [carries one in public](https://firebase.google.com/docs/projects/api-keys). In file names it looks for your forbidden terms and those kinds of secret, and warns about e-mail addresses. It skips what `export` leaves out (`.git`, `.env` and your `exclude` list), so `clean` says nothing about those. It reads **text files only**: UTF-8 and UTF-16 with a byte order mark. Binaries and text with null bytes, such as UTF-32, get a warning, so check them yourself. Any other file that is not valid UTF-8 is read as Windows-1252, also with a warning, because the scan can miss what it says in another encoding; a file that really is Windows-1252 or Latin-1 gets the warning too, and the exit code does not change. Encodings that use only ASCII bytes, such as ISO-2022-JP or UTF-7, give no warning. A file or folder that cannot be read counts as a problem, and so does anything that is not a regular file or folder, such as a named pipe. A folder that has been deleted is an error (exit code 2), even if you are still inside it. If it finds no problem but could not check any text file, `scan` exits with 2.
-- `export`: scan the source, refuse (creating nothing) if the scan finds anything, otherwise copy, create a single commit with your `commit_message` and run `gitleaks` if it is installed (a warning tells you when it is not). If `gitleaks` finds something, the command fails and says where the copy is: do not publish it. Your global Git hooks and ignore rules still apply: if the new commit does not pass `audit-history`, for example because a hook or your `commit_message` adds trailers, the command fails. If a hook changes the message or the files of the commit in any other way, a warning says what. A file that `.gitignore` covers is copied but not committed, with a warning. `.git` and `.env` are never copied, in any capitals; your own `exclude` list replaces the other defaults. Each pattern is compared with one file or folder name: `private` and `private/` both leave out anything with that name. A path such as `private/*` could never match, so it is an error (exit 2). A pattern of yours that left nothing out, for example because of a typing error, gives a warning (unless it is also one of the default ones), and so does each name that only differs from a pattern in its capital letters. Variants such as `.env.local` are copied unless you exclude them, and a warning names each one; samples such as `.env.example` give no warning.
-- `audit-history`: every commit on branches and tags, also Git notes and the remote branches you have fetched, must carry the configured author and committer, with no coauthor lines or other trailers, and no forbidden term in its message. A message that cannot be read in the encoding its commit declares is a problem too. Annotated tags must carry the same identity, and no forbidden term in their message either. A shallow clone is an error (exit 2), because part of its history is missing: run `git fetch --unshallow`, or set `fetch-depth: 0` in `actions/checkout`.
+- `scan` reports the usual kinds of secret, personal paths, e-mail addresses and your own forbidden terms. It does not detect other secrets, such as passwords: see [what `scan` looks for](#what-scan-looks-for).
+- `export` scans, copies the folder and makes a single commit under the identity you configure. If the scan finds anything, it creates nothing.
+- `audit-history` checks the author and the message of every commit and tag.
 
 ## Try it with one command
 
@@ -16,7 +16,7 @@ uv run -q --script https://raw.githubusercontent.com/mateopinto56-go/public-repo
 
 Replace `my-project` with your folder. It only reads, and exits with 1 if it finds something. You need [uv](https://docs.astral.sh/uv/); there is nothing to clone.
 
-![Terminal: public-prep finds a made-up key and a personal path in settings.py, exit 1](docs/demo.gif)
+![Terminal: public-prep finds a made-up key and a personal path in settings.py: 2 problems](docs/demo.gif)
 
 ## Install
 
@@ -39,6 +39,41 @@ bin/public-prep scan ../my-private-project --config prep.json
 bin/public-prep export ../my-private-project ../my-public-project --config prep.json
 bin/public-prep audit-history ../my-public-project --config prep.json
 ```
+
+## What `scan` looks for
+
+- Forbidden terms (your list), personal absolute paths, e-mail addresses not on an allow list, and symlinks (rejected).
+- The usual kinds of secret: private key blocks, also PGP ones, AWS access key IDs, Slack bot, user and app tokens and webhooks, and Supabase `sb_secret_` keys (not `service_role`).
+- Keys of GitHub, GitLab, npm, PyPI, OpenAI, OpenRouter, Anthropic, Hugging Face, Stripe (live), SendGrid, DigitalOcean, Databricks, Grafana (service accounts), Linear, Notion, Perplexity, PlanetScale, Postman, RubyGems, Sentry (users), Shopify, HashiCorp Vault, 1Password (service accounts) and Brevo.
+- It does not detect other secrets, such as passwords, and every run says so. Google API keys (`AIza...`) are not reported, because a Firebase web app [carries one in public](https://firebase.google.com/docs/projects/api-keys).
+- In file names it looks for your forbidden terms and those kinds of secret, and warns about e-mail addresses.
+- It skips what `export` leaves out (`.git`, `.env` and your `exclude` list), so `clean` says nothing about those.
+- It reads **text files only**: UTF-8 and UTF-16 with a byte order mark. Binaries and text with null bytes, such as UTF-32, get a warning, so check them yourself.
+- Any other file that is not valid UTF-8 is read as Windows-1252, also with a warning, because the scan can miss what it says in another encoding; a file that really is Windows-1252 or Latin-1 gets the warning too, and the exit code does not change.
+- Encodings that use only ASCII bytes, such as ISO-2022-JP or UTF-7, give no warning.
+- A file or folder that cannot be read counts as a problem, and so does anything that is not a regular file or folder, such as a named pipe.
+- A folder that has been deleted is an error (exit code 2), even if you are still inside it.
+- If it finds no problem but could not check any text file, `scan` exits with 2.
+
+## What `export` does
+
+- It scans the source and refuses (creating nothing) if the scan finds anything.
+- Otherwise it copies, creates a single commit with your `commit_message` and runs `gitleaks` if it is installed (a warning tells you when it is not).
+- If `gitleaks` finds something, the command fails and says where the copy is: do not publish it.
+- Your global Git hooks and ignore rules still apply: if the new commit does not pass `audit-history`, for example because a hook or your `commit_message` adds trailers, the command fails.
+- If a hook changes the message or the files of the commit in any other way, a warning says what.
+- A file that `.gitignore` covers is copied but not committed, with a warning. `.git` and `.env` are never copied, in any capitals; your own `exclude` list replaces the other defaults.
+- Each pattern is compared with one file or folder name: `private` and `private/` both leave out anything with that name.
+- A path such as `private/*` could never match, so it is an error (exit 2).
+- A pattern of yours that left nothing out, for example because of a typing error, gives a warning (unless it is also one of the default ones), and so does each name that only differs from a pattern in its capital letters.
+- Variants such as `.env.local` are copied unless you exclude them, and a warning names each one; samples such as `.env.example` give no warning.
+
+## What `audit-history` checks
+
+- Every commit on branches and tags, also Git notes and the remote branches you have fetched, must carry the configured author and committer, with no coauthor lines or other trailers, and no forbidden term in its message.
+- A message that cannot be read in the encoding its commit declares is a problem too.
+- Annotated tags must carry the same identity, and no forbidden term in their message either.
+- A shallow clone is an error (exit 2), because part of its history is missing: run `git fetch --unshallow`, or set `fetch-depth: 0` in `actions/checkout`.
 
 ## Limits
 
