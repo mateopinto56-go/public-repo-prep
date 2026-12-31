@@ -258,11 +258,16 @@ def export(src, dest, c):
     if hits:
         for h in hits: print("%s:%d: %s" % h)
         sys.exit(f"{len(hits)} problem(s) found; fix them in the source and export again")
-    shutil.copytree(src, dest, symlinks=True, dirs_exist_ok=True, ignore=lambda d, names: [n for n in names if excluded(n, c["exclude"])])
+    kept = f"the copy was left at {dest}: do not publish it as it is"
+    try:
+        shutil.copytree(src, dest, symlinks=True, dirs_exist_ok=True, ignore=lambda d, names: [n for n in names if excluded(n, c["exclude"])])
+    except OSError as e:  # shutil.Error, which has one reason for each file, is an OSError too
+        why = "\n".join(f"{name}: {reason}" for name, _, reason in e.args[0]) if isinstance(e, shutil.Error) else e.strerror
+        print(f"public-prep: cannot copy to {dest}: {why}" + (f"\n{kept}" if dest.exists() else ""), file=sys.stderr)
+        sys.exit(2)
     ident = {"GIT_AUTHOR_NAME": c["author_name"], "GIT_AUTHOR_EMAIL": c["author_email"],
              "GIT_COMMITTER_NAME": c["author_name"], "GIT_COMMITTER_EMAIL": c["author_email"]}
     env = {**os.environ, **ident}
-    kept = f"the copy was left at {dest}: do not publish it as it is"
     try:
         commit_all(src, dest, c["commit_message"], env)
     except subprocess.CalledProcessError as e:
